@@ -58,6 +58,8 @@ export const metadata: Metadata = {
   },
 };
 
+const redditPixelId = process.env.NEXT_PUBLIC_REDDIT_PIXEL_ID;
+
 export default function RootLayout({
   children,
 }: {
@@ -75,6 +77,15 @@ export default function RootLayout({
             async
             defer
           ></script>
+          {redditPixelId && (
+            <Script
+              id="reddit-pixel"
+              strategy="afterInteractive"
+              dangerouslySetInnerHTML={{
+                __html: `!function(w,d){if(!w.rdt){var p=w.rdt=function(){p.sendEvent?p.sendEvent.apply(p,arguments):p.callQueue.push(arguments)};p.callQueue=[];var t=d.createElement("script");t.src="https://www.redditstatic.com/ads/pixel.js",t.async=!0;var s=d.getElementsByTagName("script")[0];s.parentNode.insertBefore(t,s)}}(window,document);rdt('init','${redditPixelId}');rdt('track','PageVisit');`,
+              }}
+            />
+          )}
         </head>
         <body className="min-h-full flex flex-col bg-white text-slate-900 font-sans selection:bg-blue-600 selection:text-white">
           <AuthProvider>

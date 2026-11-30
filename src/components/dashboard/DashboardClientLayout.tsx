@@ -17,6 +17,8 @@ import {
 } from 'lucide-react';
 import { useRatingPulseStore, useRatingPulseZustand } from '@/lib/store';
 import { useAuth } from '@/lib/auth-context';
+import { useUser } from '@clerk/nextjs';
+import { trackRedditEvent } from '@/lib/reddit-pixel';
 import { toast } from 'sonner';
 
 interface DashboardClientLayoutProps {
@@ -32,8 +34,47 @@ export default function DashboardClientLayout({
   const { profile, setActiveBusiness } = useRatingPulseStore();
   const setLiveBusiness = useRatingPulseZustand((s) => s.setLiveBusiness);
   const { user, signOut } = useAuth();
+  const { user: clerkUser, isLoaded: clerkLoaded } = useUser();
   const [profileDropdownOpen, setProfileDropdownOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
+
+  // Track Reddit Ads Pixel SignUp and Trial Start (Lead) conversions once
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+
+    // 1. SignUp conversion: Triggered once when a brand-new Clerk user lands in the app
+    if (clerkLoaded && clerkUser) {
+      const signupKey = `rdt_signup_${clerkUser.id}`;
+      const generalSignupKey = 'rdt_signup_tracked';
+      if (!sessionStorage.getItem(signupKey) && !sessionStorage.getItem(generalSignupKey)) {
+        const createdAtMs = clerkUser.createdAt ? new Date(clerkUser.createdAt).getTime() : 0;
+        // User created within the last 15 minutes (safeguard against repeat logins)
+        const isNewUser = createdAtMs > 0 && Date.now() - createdAtMs < 15 * 60 * 1000;
+        if (isNewUser) {
+          sessionStorage.setItem(signupKey, 'true');
+          sessionStorage.setItem(generalSignupKey, 'true');
+          trackRedditEvent('SignUp');
+        }
+      }
+    }
+
+    // 2. Trial Start (Lead) conversion: Triggered once when returning from Stripe Checkout with success params
+    const params = new URLSearchParams(window.location.search);
+    const isCheckoutSuccess =
+      params.get('checkout') === 'success' ||
+      params.get('upgraded') === 'true' ||
+      Boolean(params.get('session_id'));
+
+    if (isCheckoutSuccess) {
+      const leadKey = `rdt_trial_lead_${params.get('session_id') || 'success'}`;
+      const generalLeadKey = 'rdt_trial_lead_tracked';
+      if (!sessionStorage.getItem(leadKey) && !sessionStorage.getItem(generalLeadKey)) {
+        sessionStorage.setItem(leadKey, 'true');
+        sessionStorage.setItem(generalLeadKey, 'true');
+        trackRedditEvent('Lead', { currency: 'USD', value: 49 });
+      }
+    }
+  }, [clerkLoaded, clerkUser]);
 
   // Immediately hydrate persistent business record into client store upon refresh
   useEffect(() => {

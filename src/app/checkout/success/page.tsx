@@ -13,6 +13,7 @@ import {
   CreditCard
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
+import { trackRedditEvent } from '@/lib/reddit-pixel';
 
 export default function CheckoutSuccessPage() {
   useEffect(() => {
@@ -25,6 +26,15 @@ export default function CheckoutSuccessPage() {
       });
     } catch {
       // ignore
+    }
+
+    // Fire Reddit Pixel Lead conversion event once per checkout
+    if (typeof window !== 'undefined') {
+      const leadKey = 'rdt_trial_lead_tracked';
+      if (!sessionStorage.getItem(leadKey)) {
+        sessionStorage.setItem(leadKey, 'true');
+        trackRedditEvent('Lead', { currency: 'USD', value: 49 });
+      }
     }
   }, []);
 
