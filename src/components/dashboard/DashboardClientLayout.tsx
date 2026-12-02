@@ -81,13 +81,46 @@ export default function DashboardClientLayout({
   useEffect(() => {
     if (!clerkLoaded || !clerkUser) return;
     const utm = getStoredUtmParams();
-    if (!utm?.utm_source) return;
-    clearStoredUtmParams();
-    fetch('/api/attribution', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(utm),
-    }).catch(() => {});
+    if (!utm || !Object.values(utm).some(Boolean)) return;
+
+    let cancelled = false;
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const saveAttribution = async (attempt: number) => {
+      try {
+        const res = await fetch('/api/attribution', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(utm),
+        });
+        const data = await res.json().catch(() => null);
+
+        if (cancelled) return;
+
+        if (res.ok && (data?.saved === true || data?.reason === 'already_attributed')) {
+          clearStoredUtmParams();
+          return;
+        }
+
+        // If profile row isn't created yet (e.g. Clerk webhook latency), retry once after 2 seconds
+        if ((res.status === 404 || data?.reason === 'profile_not_found') && attempt === 0) {
+          retryTimer = setTimeout(() => {
+            if (!cancelled) {
+              void saveAttribution(1);
+            }
+          }, 2000);
+        }
+      } catch {
+        // Keep stored UTMs intact on transient network failure
+      }
+    };
+
+    void saveAttribution(0);
+
+    return () => {
+      cancelled = true;
+      if (retryTimer) clearTimeout(retryTimer);
+    };
   }, [clerkLoaded, clerkUser]);
 
   // Immediately hydrate persistent business record into client store upon refresh
