@@ -171,7 +171,8 @@ async function resolveBusinessStatus(userId: string) {
   const livePlanStatus = subCheck.status || 'no_subscription';
 
   if (supabase && profile?.id && profile.plan_status !== livePlanStatus) {
-    const isProfileCurrentlyActive = ['active', 'trialing', 'pro'].includes(profile.plan_status);
+    const isProfileCurrentlyActive =
+      Boolean(profile.stripe_subscription_id) && ['active', 'trialing', 'pro'].includes(profile.plan_status);
     if (!isProfileCurrentlyActive || subCheck.hasActiveAccess) {
       try {
         await supabase.from('profiles').update({ plan_status: livePlanStatus }).eq('id', profile.id);
@@ -185,7 +186,7 @@ async function resolveBusinessStatus(userId: string) {
     google_place_id: cleanPlaceId,
     review_url: cleanReviewUrl,
     google_connected: isGoogleConnected,
-    plan_status: subCheck.hasActiveAccess ? livePlanStatus : (profile.plan_status || livePlanStatus),
+    plan_status: livePlanStatus,
   } : null;
 
   return {

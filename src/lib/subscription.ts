@@ -28,7 +28,9 @@ const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
 
 export interface SubscriptionAccessResult {
   hasActiveAccess: boolean;
-  status: string; // 'active' | 'trialing' | 'canceled' | 'past_due' | 'unpaid' | 'no_subscription' | 'admin'
+  status: string; // 'active' | 'trialing' | 'canceled' | 'past_due' | 'unpaid' | 'none' | 'no_subscription' | 'admin'
+  hasStripeSubscription?: boolean;
+  stripeSubscriptionId?: string | null;
   reason?: string;
 }
 
@@ -169,19 +171,37 @@ export async function checkSubscriptionAccess(
   }
 
   // 6. Evaluate access across BOTH subscriptions and profiles tables
+  // A valid Stripe subscription ID is strictly required for 'trialing' access (unless plan_status === 'admin').
+  const stripeSubscriptionId: string | null =
+    (sub?.stripe_subscription_id && String(sub.stripe_subscription_id).trim()) ||
+    (profile?.stripe_subscription_id && String(profile.stripe_subscription_id).trim()) ||
+    null;
+  const hasStripeSubscription = Boolean(stripeSubscriptionId);
+
   const subStatus = sub?.status ? String(sub.status).toLowerCase().trim() : null;
-  const subIsActive = subStatus ? ['active', 'trialing'].includes(subStatus) : false;
-
   const profilePlanStatus = profile?.plan_status ? String(profile.plan_status).toLowerCase().trim() : null;
-  const profileIsActive = profilePlanStatus ? ['active', 'trialing', 'pro'].includes(profilePlanStatus) : false;
   const profileIsPro = Boolean(profile?.is_pro);
-  const profileTrialValid = profile?.trial_ends_at
-    ? new Date(profile.trial_ends_at).getTime() > Date.now()
-    : false;
 
-  // Case A: Active or trialing in `subscriptions` table
+  // Explicit admin plan_status bypass
+  if (profilePlanStatus === 'admin') {
+    return {
+      hasActiveAccess: true,
+      status: 'admin',
+      hasStripeSubscription,
+      stripeSubscriptionId,
+    };
+  }
+
+  // Case A: Active or trialing in `subscriptions` table (requires real Stripe subscription)
+  const subIsActive =
+    subStatus === 'active'
+      ? hasStripeSubscription
+      : subStatus === 'trialing'
+      ? hasStripeSubscription
+      : false;
+
   if (subIsActive && subStatus) {
-    // If profiles.plan_status is out of sync, sync it to match the active subscription
+    // If profiles.plan_status is out of sync, sync it to match the active Stripe subscription
     if (profile?.id && profile.plan_status !== subStatus) {
       try {
         await supabaseAdmin
@@ -193,18 +213,25 @@ export async function checkSubscriptionAccess(
     return {
       hasActiveAccess: true,
       status: subStatus,
+      hasStripeSubscription: true,
+      stripeSubscriptionId,
     };
   }
 
-  // Case B: Active, trialing, or pro in `profiles` table (e.g. from Stripe webhook or trial grant)
-  if (profileIsActive || profileIsPro || profileTrialValid) {
-    const resolvedStatus = profilePlanStatus === 'trialing' || profileTrialValid
-      ? 'trialing'
-      : (profilePlanStatus || 'active');
+  // Case B: Active, trialing, or pro in `profiles` table
+  // Trialing strictly requires a non-null stripe_subscription_id so new signups cannot bypass Stripe Checkout.
+  const profileHasActiveStripeAccess =
+    hasStripeSubscription && profilePlanStatus ? ['active', 'trialing', 'pro'].includes(profilePlanStatus) : false;
+
+  if (profileHasActiveStripeAccess || profileIsPro) {
+    const resolvedStatus =
+      profilePlanStatus === 'trialing' ? 'trialing' : (profilePlanStatus || 'active');
 
     return {
       hasActiveAccess: true,
       status: resolvedStatus,
+      hasStripeSubscription,
+      stripeSubscriptionId,
     };
   }
 
@@ -213,6 +240,8 @@ export async function checkSubscriptionAccess(
     return {
       hasActiveAccess: false,
       status: subStatus,
+      hasStripeSubscription,
+      stripeSubscriptionId,
       reason: `Your subscription is ${subStatus}. Please update your billing details to continue.`,
     };
   }
@@ -222,14 +251,23 @@ export async function checkSubscriptionAccess(
     return {
       hasActiveAccess: false,
       status: profilePlanStatus,
+      hasStripeSubscription,
+      stripeSubscriptionId,
       reason: `Your subscription is ${profilePlanStatus}. Please update your billing details to continue.`,
     };
   }
 
-  // Case E: Strict fail-closed: No active subscription or trialing row
+  // Case E: Strict fail-closed: No valid Stripe subscription (ignore unverified trialing without stripe_subscription_id)
+  const safeInactiveStatus =
+    profilePlanStatus && !['trialing', 'trial', 'active', 'pro'].includes(profilePlanStatus)
+      ? profilePlanStatus
+      : 'none';
+
   return {
     hasActiveAccess: false,
-    status: profilePlanStatus || 'no_subscription',
+    status: safeInactiveStatus,
+    hasStripeSubscription: false,
+    stripeSubscriptionId: null,
     reason: 'Active subscription or 14-day free trial required to send invites.',
   };
 }

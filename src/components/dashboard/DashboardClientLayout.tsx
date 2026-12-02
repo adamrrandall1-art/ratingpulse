@@ -63,14 +63,14 @@ export default function DashboardClientLayout({
     const initiateTrialCheckout = async () => {
       setRedirectingToTrialCheckout(true);
       try {
-        // Skip checkout if user already has an active or trialing subscription
+        // Only skip Stripe Checkout if the user already has a real Stripe subscription ID
         const statusRes = await fetch(
           `/api/subscription/status?userId=${encodeURIComponent(clerkUser.id)}&_t=${Date.now()}`,
           { cache: 'no-store' }
         );
         if (statusRes.ok) {
           const statusData = await statusRes.json().catch(() => null);
-          if (statusData?.hasActiveAccess) {
+          if (statusData?.stripeSubscriptionId || statusData?.hasStripeSubscription) {
             setRedirectingToTrialCheckout(false);
             return;
           }

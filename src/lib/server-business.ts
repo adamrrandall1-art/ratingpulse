@@ -597,8 +597,8 @@ export async function getInitialServerSettings(explicitUserId?: string | null) {
         });
         if (subCheck.hasActiveAccess) {
           profile.plan_status = subCheck.status;
-        } else if (!['active', 'trialing', 'pro'].includes(profile.plan_status)) {
-          profile.plan_status = subCheck.status || 'no_subscription';
+        } else if (!profile.stripe_subscription_id || !['active', 'trialing', 'pro'].includes(profile.plan_status)) {
+          profile.plan_status = subCheck.status || 'none';
         }
       } catch {}
     }

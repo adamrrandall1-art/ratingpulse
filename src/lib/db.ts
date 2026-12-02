@@ -454,6 +454,8 @@ export async function safeUpsertProfile(
   }
 
   if (!existing) {
+    payload.plan_status = 'none';
+    payload.trial_ends_at = null;
     payload.created_at = nowIso;
   }
 

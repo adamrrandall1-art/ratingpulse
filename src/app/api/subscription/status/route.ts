@@ -45,6 +45,8 @@ export async function GET(req: NextRequest) {
       {
         success: true,
         hasActiveAccess: subCheck.hasActiveAccess,
+        hasStripeSubscription: Boolean(subCheck.hasStripeSubscription),
+        stripeSubscriptionId: subCheck.stripeSubscriptionId || null,
         status: subCheck.status,
         reason: subCheck.reason,
       },
