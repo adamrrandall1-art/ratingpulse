@@ -17,6 +17,10 @@ export default function QuickReviewSender() {
   const [isSending, setIsSending] = useState(false);
   const [sentSuccess, setSentSuccess] = useState(false);
 
+  const normalizedPlanStatus = (profile?.plan_status || 'none').toLowerCase();
+  const canSendLive =
+    isDemoMode || ['active', 'trialing', 'pro', 'admin'].includes(normalizedPlanStatus);
+
   // Phone number auto-formatter: (XXX) XXX-XXXX
   const handlePhoneChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const raw = e.target.value.replace(/\D/g, '');
@@ -36,6 +40,12 @@ export default function QuickReviewSender() {
 
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!canSendLive) {
+      toast.info('Activate your 14-day free trial to send live invites', {
+        description: '$0 due today · $49/mo after 14 days · Credit card required · Cancel anytime.',
+      });
+      return;
+    }
     const finalName = customerName.trim() || 'Valued Customer';
 
     if (channel === 'sms' && !phoneNumber.trim()) {
@@ -205,18 +215,18 @@ export default function QuickReviewSender() {
         </div>
       </div>
 
-      {/* Inactive Subscription Warning Banner */}
-      {!isDemoMode && profile?.plan_status && ['canceled', 'past_due', 'unpaid'].includes(profile.plan_status.toLowerCase()) && (
+      {/* Preview Mode / Inactive Subscription Gate Banner */}
+      {!canSendLive && (
         <div className="mt-4 p-3 bg-amber-50 border border-amber-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-amber-900 text-xs">
           <div className="flex items-center gap-2">
             <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
             <span>
-              Subscription is <strong>{profile.plan_status}</strong>. An active subscription or 14-day free trial is required to dispatch review invites.
+              <strong>Preview Mode:</strong> Activate your 14-day free trial ($0 today, $49/mo after 14 days, credit card required) to send live SMS &amp; email review invites.
             </span>
           </div>
           <Link
-            href="/dashboard/settings#billing"
-            className="px-3 py-1 bg-amber-600 hover:bg-amber-700 text-white font-semibold rounded-lg text-xs shrink-0 text-center transition"
+            href="/dashboard?start_trial=1"
+            className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg text-xs shrink-0 text-center transition"
           >
             Start 14-Day Free Trial
           </Link>

@@ -43,13 +43,15 @@ export default async function SignUpPage({
           <div className="text-center space-y-1.5">
             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-50 text-blue-700 text-xs font-bold uppercase tracking-wider mb-2 border border-blue-200/60">
               <Sparkles className="w-3.5 h-3.5 text-blue-600" />
-              14-Day Free Trial
+              {startTrial ? '14-Day Free Trial' : 'Free Account'}
             </div>
             <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">
-              Start Your 14-Day Free Trial
+              {startTrial ? 'Start Your 14-Day Free Trial' : 'Create Your Free Account'}
             </h1>
             <p className="text-xs sm:text-sm text-slate-500">
-              Turn customer interactions into 5-star Google reviews on autopilot.
+              {startTrial
+                ? '$0 due today · $49/mo after 14 days · Credit card required · Cancel anytime.'
+                : 'Explore the dashboard free — no credit card required. Activate your 14-day full-access trial anytime.'}
             </p>
           </div>
 
@@ -72,9 +74,13 @@ export default async function SignUpPage({
             />
           </div>
 
-          <div className="flex items-center gap-2 text-[11px] text-slate-500">
-            <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-            <span>14-Day Free Trial • $0 due today • Cancel anytime in 1 click</span>
+          <div className="flex items-center gap-2 text-[11px] sm:text-xs text-slate-500 text-center">
+            <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+            <span>
+              {startTrial
+                ? '$0 due today · $49/mo after 14 days · Credit card required · Cancel anytime.'
+                : 'No credit card required to create an account and look around.'}
+            </span>
           </div>
         </div>
       </main>

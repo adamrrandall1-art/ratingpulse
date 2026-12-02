@@ -48,7 +48,10 @@ function parseCSVLine(line: string): string[] {
 }
 
 export default function BulkCsvCard({ onBulkProcessed }: BulkCsvCardProps) {
-  const { activeBusiness } = useRatingPulseStore();
+  const { activeBusiness, profile, isDemoMode } = useRatingPulseStore();
+  const normalizedPlanStatus = (profile?.plan_status || 'none').toLowerCase();
+  const canSendLive =
+    isDemoMode || ['active', 'trialing', 'pro', 'admin'].includes(normalizedPlanStatus);
   const [dragActive, setDragActive] = useState(false);
   const [fileName, setFileName] = useState<string | null>(null);
   const [contacts, setContacts] = useState<ParsedContact[]>([]);
@@ -159,6 +162,12 @@ export default function BulkCsvCard({ onBulkProcessed }: BulkCsvCardProps) {
   };
 
   const handleQueueAll = async () => {
+    if (!canSendLive) {
+      toast.info('Activate your 14-day free trial to send live bulk invites', {
+        description: '$0 due today · $49/mo after 14 days · Credit card required · Cancel anytime.',
+      });
+      return;
+    }
     const valid = contacts.filter((c) => c.isValid);
     if (valid.length === 0) {
       toast.error('No valid contacts to queue.');

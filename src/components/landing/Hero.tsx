@@ -72,11 +72,11 @@ export default function Hero() {
             {/* CTA Group */}
             <div className="mt-10 flex flex-col sm:flex-row items-stretch sm:items-center gap-4 animate-fade-up [animation-delay:0.3s]">
               <Link
-                href="/sign-up?start_trial=1"
+                href="/sign-up"
                 className="inline-flex items-center justify-center gap-2.5 px-8 py-4 rounded-xl bg-gradient-to-r from-[#00d2c4] via-[#06b6d4] to-[#10b981] hover:brightness-110 text-slate-950 text-base font-extrabold shadow-[0_0_24px_rgba(0,210,196,0.35)] hover:shadow-[0_0_32px_rgba(0,210,196,0.55)] hover:scale-[1.02] transition-all active:scale-[0.98] cursor-pointer"
               >
                 <Zap className="w-5 h-5 fill-slate-950" />
-                Start 14-Day Free Trial
+                Create Free Account
                 <ArrowRight className="w-5 h-5" />
               </Link>
 
@@ -89,8 +89,8 @@ export default function Hero() {
             </div>
 
             {/* Trust badges */}
-            <div className="mt-4 text-xs font-semibold text-emerald-400/90 animate-fade-up [animation-delay:0.35s]">
-              Full access for 14 days • No long-term contract
+            <div className="mt-4 text-xs sm:text-sm font-medium text-emerald-400/90 animate-fade-up [animation-delay:0.35s]">
+              Explore the dashboard free — no credit card required. Activate your 14-day full-access trial anytime.
             </div>
 
             <div className="mt-4 flex flex-wrap items-center gap-y-2 gap-x-6 text-xs text-slate-400 font-medium animate-fade-up [animation-delay:0.4s]">

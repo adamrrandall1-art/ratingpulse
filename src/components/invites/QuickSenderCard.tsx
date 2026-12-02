@@ -77,8 +77,19 @@ export default function QuickSenderCard({ onInviteSent }: QuickSenderCardProps) 
   const smsCharCount = smsMessageText.length;
   const smsSegments = Math.max(1, Math.ceil(smsCharCount / 160));
 
+  const normalizedPlanStatus = (profile?.plan_status || 'none').toLowerCase();
+  const canSendLive =
+    isDemoMode || ['active', 'trialing', 'pro', 'admin'].includes(normalizedPlanStatus);
+
   const handleSendInvite = async (e: React.FormEvent) => {
     e.preventDefault();
+
+    if (!canSendLive) {
+      toast.info('Activate your 14-day free trial to send live invites', {
+        description: '$0 due today · $49/mo after 14 days · Credit card required · Cancel anytime.',
+      });
+      return;
+    }
 
     if (!customerName.trim()) {
       toast.error('Please enter customer full name.');

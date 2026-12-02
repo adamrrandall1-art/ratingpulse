@@ -32,14 +32,92 @@ export default function DashboardClientLayout({
   initialBusiness,
 }: DashboardClientLayoutProps) {
   const pathname = usePathname();
-  const { profile, setActiveBusiness } = useRatingPulseStore();
+  const { profile, setActiveBusiness, updateProfile } = useRatingPulseStore();
   const setLiveBusiness = useRatingPulseZustand((s) => s.setLiveBusiness);
   const { user, signOut } = useAuth();
   const { user: clerkUser, isLoaded: clerkLoaded } = useUser();
   const [profileDropdownOpen, setProfileDropdownOpen] = useState(false);
   const [redirectingToTrialCheckout, setRedirectingToTrialCheckout] = useState(false);
+  const [startingBannerCheckout, setStartingBannerCheckout] = useState(false);
+  const [subscriptionState, setSubscriptionState] = useState<{
+    loaded: boolean;
+    hasActiveAccess: boolean;
+    status: string;
+  }>({
+    loaded: false,
+    hasActiveAccess: false,
+    status: 'none',
+  });
   const dropdownRef = useRef<HTMLDivElement>(null);
   const trialCheckoutTriggeredRef = useRef(false);
+
+  // Fetch live subscription status strictly by Clerk user_id so Preview Mode banner & send gating stay accurate
+  useEffect(() => {
+    if (!clerkLoaded || !clerkUser) return;
+    let cancelled = false;
+
+    const loadSubscriptionStatus = async () => {
+      try {
+        const res = await fetch(
+          `/api/subscription/status?userId=${encodeURIComponent(clerkUser.id)}&_t=${Date.now()}`,
+          { cache: 'no-store' }
+        );
+        if (!res.ok || cancelled) return;
+        const data = await res.json().catch(() => null);
+        if (!data || cancelled) return;
+
+        const nextStatus = String(data.status || 'none').toLowerCase();
+        const hasAccess = Boolean(data.hasActiveAccess);
+        setSubscriptionState({
+          loaded: true,
+          hasActiveAccess: hasAccess,
+          status: nextStatus,
+        });
+        updateProfile({ plan_status: nextStatus });
+      } catch {
+        // ignore transient errors
+      }
+    };
+
+    void loadSubscriptionStatus();
+    return () => {
+      cancelled = true;
+    };
+  }, [clerkLoaded, clerkUser, updateProfile]);
+
+  const handleStartTrialFromBanner = async () => {
+    if (startingBannerCheckout || !clerkUser) return;
+    setStartingBannerCheckout(true);
+    try {
+      const userEmail = clerkUser.primaryEmailAddress?.emailAddress || user?.email || '';
+      const res = await fetch('/api/stripe/create-checkout-session', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userId: clerkUser.id,
+          clerkUserId: clerkUser.id,
+          email: userEmail,
+          userEmail,
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.url) {
+        window.location.href = data.url;
+        return;
+      }
+      throw new Error(data?.error || 'Could not start Stripe Checkout');
+    } catch (err: any) {
+      toast.error('Checkout error', {
+        description: err?.message || 'Unable to launch Stripe Checkout right now.',
+      });
+      setStartingBannerCheckout(false);
+    }
+  };
+
+  const isPreviewMode =
+    subscriptionState.loaded &&
+    !subscriptionState.hasActiveAccess &&
+    subscriptionState.status !== 'admin';
 
   // Auto-start Stripe 14-day free trial checkout when arriving with ?start_trial=1
   useEffect(() => {
@@ -378,6 +456,36 @@ export default function DashboardClientLayout({
           </div>
         </div>
       </header>
+
+      {/* 1.5 PREVIEW MODE BANNER (plan_status === 'none' / no active Stripe subscription) */}
+      {isPreviewMode && (
+        <div className="bg-blue-50 border-b border-blue-200/80">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 md:px-8 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div className="flex items-start sm:items-center gap-2.5 text-xs sm:text-sm text-blue-950">
+              <Sparkles className="w-4 h-4 text-blue-600 shrink-0 mt-0.5 sm:mt-0" />
+              <p className="leading-snug">
+                <strong className="font-bold">You&apos;re in Preview Mode.</strong>{' '}
+                Explore the dashboard free, or start your 14-day full-access trial ($0 today, $49/mo after 14 days, credit card required) to send live SMS &amp; email review invites.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={handleStartTrialFromBanner}
+              disabled={startingBannerCheckout}
+              className="w-full sm:w-auto shrink-0 inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs transition-all cursor-pointer disabled:opacity-60"
+            >
+              {startingBannerCheckout ? (
+                <>
+                  <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                  <span>Redirecting…</span>
+                </>
+              ) : (
+                <span>Start 14-Day Free Trial</span>
+              )}
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* 2. MAIN DASHBOARD CANVAS */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 pb-24 pt-4 sm:px-6 md:px-8 md:py-8">

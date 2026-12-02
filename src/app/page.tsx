@@ -67,10 +67,10 @@ export default function LandingPage() {
                 Sign In
               </Link>
               <Link
-                href="/sign-up?start_trial=1"
+                href="/sign-up"
                 className="inline-flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold px-5 py-2.5 rounded-lg shadow-sm hover:shadow transition-all"
               >
-                <span>Start Free Trial</span>
+                <span>Create Free Account</span>
                 <ArrowRight className="w-4 h-4" />
               </Link>
             </div>
@@ -135,10 +135,10 @@ export default function LandingPage() {
                 Sign In
               </Link>
               <Link
-                href="/sign-up?start_trial=1"
+                href="/sign-up"
                 className="block w-full text-center px-4 py-2.5 text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg shadow-sm"
               >
-                Start Free Trial
+                Create Free Account
               </Link>
             </div>
           </div>
@@ -176,10 +176,10 @@ export default function LandingPage() {
                 {/* CTA Button Row */}
                 <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3.5 pt-2">
                   <Link
-                    href="/sign-up?start_trial=1"
+                    href="/sign-up"
                     className="inline-flex items-center justify-center gap-2.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-base px-7 py-4 rounded-xl shadow-md hover:shadow-lg transition-all"
                   >
-                    <span>Start 14-Day Free Trial</span>
+                    <span>Create Free Account</span>
                     <ArrowRight className="w-5 h-5" />
                   </Link>
                   <a
@@ -189,6 +189,10 @@ export default function LandingPage() {
                     <span>See How It Works</span>
                   </a>
                 </div>
+
+                <p className="text-xs sm:text-sm text-slate-600 font-medium">
+                  Explore the dashboard free — no credit card required. Activate your 14-day full-access trial anytime.
+                </p>
 
                 {/* Compliance & Trust Checklist */}
                 <div className="pt-4 border-t border-slate-100 grid grid-cols-2 sm:flex sm:flex-wrap gap-y-2 gap-x-6 text-xs font-medium text-slate-500">
@@ -593,6 +597,9 @@ export default function LandingPage() {
                 <span>Start 14-Day Free Trial</span>
                 <ArrowRight className="w-5 h-5" />
               </Link>
+              <p className="text-xs text-slate-500 font-medium text-center mt-3">
+                $0 due today · $49/mo after 14 days · Credit card required · Cancel anytime.
+              </p>
             </div>
           </div>
         </section>
@@ -619,10 +626,10 @@ export default function LandingPage() {
               </p>
               <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-4">
                 <Link
-                  href="/sign-up?start_trial=1"
+                  href="/sign-up"
                   className="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-base px-8 py-4 rounded-xl shadow-md hover:shadow-lg transition-all"
                 >
-                  <span>Start Your 14-Day Free Trial</span>
+                  <span>Create Free Account</span>
                   <ArrowRight className="w-5 h-5" />
                 </Link>
                 <Link
@@ -633,7 +640,7 @@ export default function LandingPage() {
                 </Link>
               </div>
               <p className="text-xs text-slate-500 pt-2">
-                14-Day Free Trial • $0 due today • Cancel anytime in 1 click
+                Explore the dashboard free — no credit card required. Activate your 14-day full-access trial anytime.
               </p>
             </div>
           </div>

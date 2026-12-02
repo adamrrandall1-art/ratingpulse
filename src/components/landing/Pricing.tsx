@@ -116,7 +116,7 @@ export default function Pricing() {
 
             {/* Subtitle / Trust Badge */}
             <div className="mt-3 text-center text-xs font-semibold text-emerald-400/90">
-              14-Day Free Trial • $0 due today • Cancel anytime in 1 click
+              $0 due today · $49/mo after 14 days · Credit card required · Cancel anytime.
             </div>
 
             {/* Guarantee */}

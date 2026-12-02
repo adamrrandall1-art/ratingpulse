@@ -74,11 +74,11 @@ export default function Navbar() {
                   <span>Sign In</span>
                 </Link>
                 <Link
-                  href="/sign-up?start_trial=1"
+                  href="/sign-up"
                   className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#00d2c4] via-[#06b6d4] to-[#10b981] hover:brightness-110 text-slate-950 text-sm font-extrabold shadow-[0_0_20px_rgba(0,210,196,0.3)] hover:shadow-[0_0_28px_rgba(0,210,196,0.5)] hover:scale-[1.02] transition-all active:scale-95 cursor-pointer"
                 >
                   <Zap className="w-4 h-4 fill-slate-950" />
-                  <span>Start 14-Day Free Trial</span>
+                  <span>Create Free Account</span>
                   <ArrowRight className="w-4 h-4" />
                 </Link>
               </SignedOut>
@@ -154,11 +154,11 @@ export default function Navbar() {
                     <span>Sign In</span>
                   </Link>
                   <Link
-                    href="/sign-up?start_trial=1"
+                    href="/sign-up"
                     onClick={() => setMobileMenuOpen(false)}
                     className="w-full text-center py-2.5 border border-slate-700 text-slate-200 text-sm font-semibold rounded-xl hover:bg-[#161f26] hover:text-white transition-colors"
                   >
-                    Start 14-Day Free Trial
+                    Create Free Account
                   </Link>
                 </SignedOut>
               </div>

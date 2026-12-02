@@ -1,10 +1,32 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { auth } from '@clerk/nextjs/server';
 import { sendTwilioSms, twilioPhoneNumber, formatE164, appendComplianceFooter } from '@/lib/twilio';
 import { checkQuietHours } from '@/lib/compliance/quietHours';
+import { checkSubscriptionAccess } from '@/lib/subscription';
 
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json().catch(() => ({}));
+    const clerkAuth = await auth().catch(() => null);
+    const clerkUserId = clerkAuth?.userId || body.userId || null;
+    const isDemoMode = Boolean(body.isDemoMode ?? body.isSimulationMode ?? false);
+
+    if (!clerkUserId && !isDemoMode) {
+      return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
+    }
+
+    const subCheck = await checkSubscriptionAccess(clerkUserId, { isDemoMode });
+    if (!subCheck.hasActiveAccess) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: 'Start your 14-day free trial to send live SMS and email review invites.',
+          requiresSubscription: true,
+          status: subCheck.status,
+        },
+        { status: 403 }
+      );
+    }
     const rawTo =
       body.toPhone ||
       body.phone ||

@@ -13,7 +13,10 @@ interface Props {
 }
 
 export default function SendInviteModal({ isOpen, onClose }: Props) {
-  const { activeBusiness, settings, sendSmsInvite } = useRatingPulseStore();
+  const { activeBusiness, settings, profile, isDemoMode, sendSmsInvite } = useRatingPulseStore();
+  const normalizedPlanStatus = (profile?.plan_status || 'none').toLowerCase();
+  const canSendLive =
+    isDemoMode || ['active', 'trialing', 'pro', 'admin'].includes(normalizedPlanStatus);
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
   const [serviceType, setServiceType] = useState('General Service');
@@ -24,6 +27,12 @@ export default function SendInviteModal({ isOpen, onClose }: Props) {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!canSendLive) {
+      toast.info('Activate your 14-day free trial to send live SMS invites', {
+        description: '$0 due today · $49/mo after 14 days · Credit card required · Cancel anytime.',
+      });
+      return;
+    }
     if (!customerName || !customerPhone) return;
 
     setIsSending(true);
