@@ -19,6 +19,7 @@ import { useRatingPulseStore, useRatingPulseZustand } from '@/lib/store';
 import { useAuth } from '@/lib/auth-context';
 import { useUser } from '@clerk/nextjs';
 import { trackRedditEvent } from '@/lib/reddit-pixel';
+import { getStoredUtmParams, clearStoredUtmParams } from '@/lib/utm';
 import { toast } from 'sonner';
 
 interface DashboardClientLayoutProps {
@@ -74,6 +75,19 @@ export default function DashboardClientLayout({
         trackRedditEvent('Lead', { currency: 'USD', value: 49 });
       }
     }
+  }, [clerkLoaded, clerkUser]);
+
+  // Save first-touch UTM attribution once the Clerk user is available
+  useEffect(() => {
+    if (!clerkLoaded || !clerkUser) return;
+    const utm = getStoredUtmParams();
+    if (!utm?.utm_source) return;
+    clearStoredUtmParams();
+    fetch('/api/attribution', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(utm),
+    }).catch(() => {});
   }, [clerkLoaded, clerkUser]);
 
   // Immediately hydrate persistent business record into client store upon refresh
