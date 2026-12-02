@@ -16,7 +16,7 @@ export async function GET(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
     const clerkAuth = await auth().catch(() => null);
-    const userId = searchParams.get('userId') || searchParams.get('id') || searchParams.get('user_id') || clerkAuth?.userId;
+    const userId = clerkAuth?.userId || searchParams.get('userId') || searchParams.get('id') || searchParams.get('user_id');
 
     if (!userId || userId.startsWith('usr_mock')) {
       return NextResponse.json(

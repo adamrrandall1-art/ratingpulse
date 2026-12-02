@@ -15,7 +15,9 @@ export default function OnboardingRedirect() {
         trackRedditEvent('SignUp');
       }
     }
-    router.replace('/dashboard/setup');
+    const params = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+    const startTrial = params?.get('start_trial') === '1' || params?.get('start_trial') === 'true';
+    router.replace(startTrial ? '/dashboard/setup?start_trial=1' : '/dashboard/setup');
   }, [router]);
 
   return (

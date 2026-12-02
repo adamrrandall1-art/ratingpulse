@@ -978,7 +978,7 @@ export default function SettingsClient({
       )}
 
       {/* 3. Modern Tab Navigation */}
-      <div className="flex items-center gap-1.5 p-1.5 bg-slate-100/90 rounded-2xl border border-slate-200/80 overflow-x-auto">
+      <div className="grid grid-cols-2 gap-2 md:flex md:flex-wrap md:items-center md:gap-2 p-2 bg-slate-100/90 rounded-2xl border border-slate-200/80">
         {SETTINGS_TABS.map((tab) => {
           const Icon = tab.icon;
           const isActive = activeTab === tab.key || (tab.key === 'ai' && activeTab === 'ai-persona');
@@ -988,14 +988,14 @@ export default function SettingsClient({
               key={tab.key}
               type="button"
               onClick={() => setActiveTab(tab.key)}
-              className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
+              className={`w-full md:w-auto flex items-center justify-center md:justify-start gap-2 px-3 md:px-4 py-2.5 rounded-xl text-xs font-bold text-center md:text-left md:whitespace-nowrap transition-all cursor-pointer ${
                 isActive
-                  ? 'bg-white text-blue-700 shadow-xs border border-slate-200/80'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
+                  ? 'bg-white text-blue-700 shadow-xs border border-blue-200/80 ring-1 ring-blue-100'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60 border border-transparent'
               }`}
             >
-              <Icon className={`w-4 h-4 ${isActive ? 'text-blue-600' : 'text-slate-400'}`} />
-              <span>{tab.label}</span>
+              <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-blue-600' : 'text-slate-400'}`} />
+              <span className="leading-tight">{tab.label}</span>
             </button>
           );
         })}

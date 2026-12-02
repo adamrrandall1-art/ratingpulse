@@ -1,6 +1,7 @@
 export const dynamic = 'force-dynamic';
 
 import { NextRequest, NextResponse } from 'next/server';
+import { auth, currentUser } from '@clerk/nextjs/server';
 import {
   stripe,
   isStripeConfigured,
@@ -31,43 +32,55 @@ function getSupabaseAdmin() {
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json().catch(() => ({}));
+    const clerkAuth = await auth().catch(() => null);
+    const clerkUserObj = clerkAuth?.userId ? await currentUser().catch(() => null) : null;
+
     const rawUserId = body.userId || body.user_id || '';
-    const userEmail = body.email || body.userEmail || body.customerEmail || '';
+    const userEmail =
+      body.email ||
+      body.userEmail ||
+      body.customerEmail ||
+      clerkUserObj?.emailAddresses?.[0]?.emailAddress ||
+      '';
     const businessId = body.businessId || body.business_id || '';
-    const customPriceId = body.priceId || body.price_id || '';
     let customerId = body.customerId || body.stripeCustomerId || body.stripe_customer_id || '';
 
-    let resolvedProfileId = body.profileId || '';
-    let clerkUserId = body.clerkUserId || '';
+    let resolvedProfileId = body.profileId && UUID_REGEX.test(body.profileId) ? body.profileId : '';
+    let clerkUserId = clerkAuth?.userId || body.clerkUserId || (rawUserId && !UUID_REGEX.test(rawUserId) ? rawUserId : '');
 
-    if (!resolvedProfileId || !UUID_REGEX.test(resolvedProfileId)) {
-      if (rawUserId && UUID_REGEX.test(rawUserId)) {
-        resolvedProfileId = rawUserId;
-      } else {
-        const supabaseAdmin = getSupabaseAdmin();
-        if (supabaseAdmin && (rawUserId || clerkUserId || userEmail)) {
-          try {
-            const queryId = rawUserId || clerkUserId;
-            let q = supabaseAdmin.from('profiles').select('id, clerk_user_id, stripe_customer_id');
-            if (queryId) {
-              q = q.or(`id.eq.${queryId},clerk_user_id.eq.${queryId}`);
-            } else if (userEmail) {
-              q = q.eq('email', userEmail);
-            }
-            const { data: prof } = await q.maybeSingle();
-            if (prof?.id) {
-              resolvedProfileId = prof.id;
-              if (prof.clerk_user_id) clerkUserId = prof.clerk_user_id;
-              if (!customerId && prof.stripe_customer_id) customerId = prof.stripe_customer_id;
-            }
-          } catch (resErr) {
-            console.warn('[create-checkout-session] Profile lookup note:', resErr);
-          }
+    // Look up profile strictly by exact Clerk user_id or UUID id — never by email
+    const supabaseAdmin = getSupabaseAdmin();
+    if (supabaseAdmin && (clerkUserId || (rawUserId && UUID_REGEX.test(rawUserId)) || resolvedProfileId)) {
+      try {
+        let prof: any = null;
+        if (clerkUserId) {
+          const { data } = await supabaseAdmin
+            .from('profiles')
+            .select('id, clerk_user_id, stripe_customer_id')
+            .eq('clerk_user_id', clerkUserId)
+            .maybeSingle();
+          if (data) prof = data;
         }
+        if (!prof && (resolvedProfileId || (rawUserId && UUID_REGEX.test(rawUserId)))) {
+          const uuidToLookup = resolvedProfileId || rawUserId;
+          const { data } = await supabaseAdmin
+            .from('profiles')
+            .select('id, clerk_user_id, stripe_customer_id')
+            .eq('id', uuidToLookup)
+            .maybeSingle();
+          if (data) prof = data;
+        }
+        if (prof?.id) {
+          resolvedProfileId = prof.id;
+          if (prof.clerk_user_id) clerkUserId = prof.clerk_user_id;
+          if (!customerId && prof.stripe_customer_id) customerId = prof.stripe_customer_id;
+        }
+      } catch (resErr) {
+        console.warn('[create-checkout-session] Profile lookup note:', resErr);
       }
     }
 
-    const effectiveUserId = resolvedProfileId || rawUserId;
+    const effectiveUserId = resolvedProfileId || clerkUserId || rawUserId;
 
     const reqOrigin = req.headers.get('origin') || req.nextUrl.origin || undefined;
     const appUrl = getAppUrl(reqOrigin);
@@ -103,7 +116,7 @@ export async function POST(req: NextRequest) {
           : userEmail
           ? { customer_email: userEmail }
           : {}),
-        client_reference_id: effectiveUserId || undefined,
+        client_reference_id: clerkUserId || effectiveUserId || undefined,
         line_items: lineItems,
         subscription_data: {
           trial_period_days: STRIPE_PLANS.GROWTH_MONTHLY.trialDays,

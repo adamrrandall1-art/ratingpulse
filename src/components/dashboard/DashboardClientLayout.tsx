@@ -37,7 +37,73 @@ export default function DashboardClientLayout({
   const { user, signOut } = useAuth();
   const { user: clerkUser, isLoaded: clerkLoaded } = useUser();
   const [profileDropdownOpen, setProfileDropdownOpen] = useState(false);
+  const [redirectingToTrialCheckout, setRedirectingToTrialCheckout] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const trialCheckoutTriggeredRef = useRef(false);
+
+  // Auto-start Stripe 14-day free trial checkout when arriving with ?start_trial=1
+  useEffect(() => {
+    if (typeof window === 'undefined' || !clerkLoaded || !clerkUser) return;
+    if (trialCheckoutTriggeredRef.current) return;
+
+    const params = new URLSearchParams(window.location.search);
+    const shouldStartTrial =
+      params.get('start_trial') === '1' || params.get('start_trial') === 'true';
+    if (!shouldStartTrial) return;
+
+    trialCheckoutTriggeredRef.current = true;
+
+    // Clean start_trial param from URL so navigating back doesn't loop
+    try {
+      const cleanUrl = new URL(window.location.href);
+      cleanUrl.searchParams.delete('start_trial');
+      window.history.replaceState(null, '', cleanUrl.toString());
+    } catch {}
+
+    const initiateTrialCheckout = async () => {
+      setRedirectingToTrialCheckout(true);
+      try {
+        // Skip checkout if user already has an active or trialing subscription
+        const statusRes = await fetch(
+          `/api/subscription/status?userId=${encodeURIComponent(clerkUser.id)}&_t=${Date.now()}`,
+          { cache: 'no-store' }
+        );
+        if (statusRes.ok) {
+          const statusData = await statusRes.json().catch(() => null);
+          if (statusData?.hasActiveAccess) {
+            setRedirectingToTrialCheckout(false);
+            return;
+          }
+        }
+
+        const userEmail = clerkUser.primaryEmailAddress?.emailAddress || user?.email || '';
+        const res = await fetch('/api/stripe/create-checkout-session', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            userId: clerkUser.id,
+            clerkUserId: clerkUser.id,
+            email: userEmail,
+            userEmail,
+          }),
+        });
+        const data = await res.json().catch(() => null);
+        if (res.ok && data?.url) {
+          window.location.href = data.url;
+          return;
+        }
+        throw new Error(data?.error || 'Could not start Stripe Checkout');
+      } catch (err: any) {
+        console.error('[AutoTrialCheckout] Error:', err);
+        toast.error('Could not launch trial checkout', {
+          description: err?.message || 'You can start your 14-day free trial from Account & Billing.',
+        });
+        setRedirectingToTrialCheckout(false);
+      }
+    };
+
+    void initiateTrialCheckout();
+  }, [clerkLoaded, clerkUser, user?.email]);
 
   // Track Reddit Ads Pixel SignUp and Trial Start (Lead) conversions once
   useEffect(() => {
@@ -186,6 +252,17 @@ export default function DashboardClientLayout({
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 font-sans antialiased flex flex-col">
+      {redirectingToTrialCheckout && (
+        <div className="fixed inset-0 z-[100] bg-white/95 backdrop-blur-sm flex items-center justify-center p-6">
+          <div className="max-w-sm w-full text-center space-y-4">
+            <div className="w-10 h-10 border-3 border-blue-600 border-t-transparent rounded-full animate-spin mx-auto" />
+            <h2 className="text-lg font-bold text-slate-900">Starting your 14-day free trial…</h2>
+            <p className="text-xs text-slate-500">
+              Redirecting you to secure Stripe Checkout ($0 due today).
+            </p>
+          </div>
+        </div>
+      )}
       {/* 1. TOP NAVIGATION BAR (Sticky) */}
       <header className="sticky top-0 z-50 bg-white/95 backdrop-blur border-b border-slate-200 shadow-2xs">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">

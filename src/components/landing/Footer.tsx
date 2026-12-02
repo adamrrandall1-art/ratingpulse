@@ -21,7 +21,7 @@ export default function Footer() {
             </p>
           </div>
           <Link
-            href="/dashboard"
+            href="/sign-up?start_trial=1"
             className="px-8 py-4 rounded-xl bg-gradient-to-r from-[#00d2c4] via-[#06b6d4] to-[#10b981] hover:brightness-110 text-slate-950 font-extrabold text-sm shadow-[0_0_24px_rgba(0,210,196,0.35)] hover:shadow-[0_0_32px_rgba(0,210,196,0.55)] hover:scale-[1.02] transition-all shrink-0 flex items-center gap-2 transform active:scale-95 cursor-pointer"
           >
             Start 14-Day Free Trial

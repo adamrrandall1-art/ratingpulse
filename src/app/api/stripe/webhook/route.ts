@@ -67,26 +67,35 @@ export async function POST(req: NextRequest) {
           customerEmail,
         });
 
-        if (supabase && (incomingUserId || incomingClerkId || customerEmail || customerId)) {
+        if (supabase && (incomingUserId || incomingClerkId || customerId)) {
           let resolvedProfileId: string | null = (incomingUserId && UUID_REGEX.test(incomingUserId)) ? incomingUserId : null;
-          let candidateClerkId: string | null = incomingClerkId || (!UUID_REGEX.test(incomingUserId || '') ? incomingUserId : null) || null;
+          let candidateClerkId: string | null = incomingClerkId || (incomingUserId && !UUID_REGEX.test(incomingUserId) ? incomingUserId : null) || null;
 
+          // Resolve profile strictly by exact Clerk user_id or UUID id (never by email)
           try {
             let prof: any = null;
-            if (resolvedProfileId) {
-              const { data } = await supabase.from('profiles').select('id, clerk_user_id, email, stripe_customer_id').eq('id', resolvedProfileId).maybeSingle();
+            if (candidateClerkId) {
+              const { data } = await supabase
+                .from('profiles')
+                .select('id, clerk_user_id, stripe_customer_id')
+                .eq('clerk_user_id', candidateClerkId)
+                .maybeSingle();
               if (data) prof = data;
             }
-            if (!prof && candidateClerkId) {
-              const { data } = await supabase.from('profiles').select('id, clerk_user_id, email, stripe_customer_id').eq('clerk_user_id', candidateClerkId).maybeSingle();
-              if (data) prof = data;
-            }
-            if (!prof && customerEmail) {
-              const { data } = await supabase.from('profiles').select('id, clerk_user_id, email, stripe_customer_id').eq('email', customerEmail).maybeSingle();
+            if (!prof && resolvedProfileId) {
+              const { data } = await supabase
+                .from('profiles')
+                .select('id, clerk_user_id, stripe_customer_id')
+                .eq('id', resolvedProfileId)
+                .maybeSingle();
               if (data) prof = data;
             }
             if (!prof && customerId) {
-              const { data } = await supabase.from('profiles').select('id, clerk_user_id, email, stripe_customer_id').eq('stripe_customer_id', customerId).maybeSingle();
+              const { data } = await supabase
+                .from('profiles')
+                .select('id, clerk_user_id, stripe_customer_id')
+                .eq('stripe_customer_id', customerId)
+                .maybeSingle();
               if (data) prof = data;
             }
 
@@ -99,11 +108,24 @@ export async function POST(req: NextRequest) {
           }
 
           let initialStatus = 'active';
+          let trialEndsAt: string | null = null;
+          let currentPeriodEnd = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+
           if (subscriptionId && stripe) {
             try {
               const subObj = await stripe.subscriptions.retrieve(subscriptionId);
               if (subObj?.status === 'trialing') {
                 initialStatus = 'trialing';
+              } else if (subObj?.status) {
+                initialStatus = subObj.status;
+              }
+              if ((subObj as any)?.trial_end) {
+                trialEndsAt = new Date((subObj as any).trial_end * 1000).toISOString();
+              } else if (initialStatus === 'trialing') {
+                trialEndsAt = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString();
+              }
+              if ((subObj as any)?.current_period_end) {
+                currentPeriodEnd = new Date((subObj as any).current_period_end * 1000).toISOString();
               }
             } catch {}
           }
@@ -117,7 +139,7 @@ export async function POST(req: NextRequest) {
                 stripe_subscription_id: subscriptionId,
                 status: initialStatus,
                 plan: 'growth',
-                current_period_end: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
+                current_period_end: currentPeriodEnd,
                 created_at: new Date().toISOString(),
                 updated_at: new Date().toISOString(),
               },
@@ -126,11 +148,12 @@ export async function POST(req: NextRequest) {
             console.warn('[Subscriptions table upsert warning]:', subErr);
           }
 
-          // 2. Update profiles table
+          // 2. Update profiles table strictly by exact Clerk user_id or UUID id (never by email)
           const updatePayload: Record<string, any> = {
             plan_status: initialStatus,
             updated_at: new Date().toISOString(),
           };
+          if (trialEndsAt) updatePayload.trial_ends_at = trialEndsAt;
           if (customerId) updatePayload.stripe_customer_id = customerId;
           if (subscriptionId) updatePayload.stripe_subscription_id = subscriptionId;
 
@@ -139,8 +162,6 @@ export async function POST(req: NextRequest) {
             query = query.eq('id', resolvedProfileId);
           } else if (candidateClerkId) {
             query = query.eq('clerk_user_id', candidateClerkId);
-          } else if (customerEmail) {
-            query = query.eq('email', customerEmail);
           } else if (customerId) {
             query = query.eq('stripe_customer_id', customerId);
           }
@@ -149,7 +170,12 @@ export async function POST(req: NextRequest) {
           if (error) {
             console.error('[Stripe Webhook] Error updating profile on checkout.session.completed:', error);
           } else {
-            console.log('[Stripe Webhook] Profile successfully marked as active Pro');
+            console.log('[Stripe Webhook] Profile successfully updated:', {
+              resolvedProfileId,
+              candidateClerkId,
+              plan_status: initialStatus,
+              trial_ends_at: trialEndsAt,
+            });
           }
         }
         break;
@@ -164,11 +190,15 @@ export async function POST(req: NextRequest) {
         const currentPeriodEnd = (subscription as any).current_period_end
           ? new Date((subscription as any).current_period_end * 1000).toISOString()
           : new Date().toISOString();
+        const trialEndsAt = (subscription as any).trial_end
+          ? new Date((subscription as any).trial_end * 1000).toISOString()
+          : null;
 
         console.log(`[Stripe Webhook] ${event.type}:`, {
           customerId,
           subscriptionId,
           status,
+          trialEndsAt,
         });
 
         if (supabase && customerId) {
@@ -181,15 +211,18 @@ export async function POST(req: NextRequest) {
               ? 'past_due'
               : 'canceled';
 
+          const clerkIdFromMeta = subscription.metadata?.clerkUserId || null;
           let subUserId: string | null = null;
           try {
-            const { data: existingSub } = await supabase
-              .from('subscriptions')
-              .select('user_id')
-              .eq('stripe_customer_id', customerId)
-              .maybeSingle();
-            if (existingSub?.user_id && UUID_REGEX.test(existingSub.user_id)) {
-              subUserId = existingSub.user_id;
+            if (clerkIdFromMeta) {
+              const { data: profByClerkMeta } = await supabase
+                .from('profiles')
+                .select('id')
+                .eq('clerk_user_id', clerkIdFromMeta)
+                .maybeSingle();
+              if (profByClerkMeta?.id && UUID_REGEX.test(profByClerkMeta.id)) {
+                subUserId = profByClerkMeta.id;
+              }
             }
             if (!subUserId) {
               const rawCandidate = subscription.metadata?.userId || subscription.metadata?.user_id || null;
@@ -207,6 +240,16 @@ export async function POST(req: NextRequest) {
               }
             }
             if (!subUserId) {
+              const { data: existingSub } = await supabase
+                .from('subscriptions')
+                .select('user_id')
+                .eq('stripe_customer_id', customerId)
+                .maybeSingle();
+              if (existingSub?.user_id && UUID_REGEX.test(existingSub.user_id)) {
+                subUserId = existingSub.user_id;
+              }
+            }
+            if (!subUserId) {
               const { data: prof } = await supabase
                 .from('profiles')
                 .select('id')
@@ -217,6 +260,25 @@ export async function POST(req: NextRequest) {
               }
             }
           } catch {}
+
+          const profileUpdatePayload: Record<string, any> = {
+            plan_status: mappedPlanStatus,
+            stripe_customer_id: customerId,
+            stripe_subscription_id: subscriptionId,
+            updated_at: new Date().toISOString(),
+          };
+          if (trialEndsAt) {
+            profileUpdatePayload.trial_ends_at = trialEndsAt;
+          }
+
+          let profileUpdateQuery = supabase.from('profiles').update(profileUpdatePayload);
+          if (subUserId && UUID_REGEX.test(subUserId)) {
+            profileUpdateQuery = profileUpdateQuery.eq('id', subUserId);
+          } else if (clerkIdFromMeta) {
+            profileUpdateQuery = profileUpdateQuery.eq('clerk_user_id', clerkIdFromMeta);
+          } else {
+            profileUpdateQuery = profileUpdateQuery.eq('stripe_customer_id', customerId);
+          }
 
           await Promise.allSettled([
             supabase
@@ -231,14 +293,7 @@ export async function POST(req: NextRequest) {
                 updated_at: new Date().toISOString(),
               }, { onConflict: 'stripe_customer_id' }),
 
-            supabase
-              .from('profiles')
-              .update({
-                plan_status: mappedPlanStatus,
-                stripe_subscription_id: subscriptionId,
-                updated_at: new Date().toISOString(),
-              })
-              .eq('stripe_customer_id', customerId),
+            profileUpdateQuery,
           ]);
         }
         break;

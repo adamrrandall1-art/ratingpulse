@@ -72,7 +72,7 @@ export default function Hero() {
             {/* CTA Group */}
             <div className="mt-10 flex flex-col sm:flex-row items-stretch sm:items-center gap-4 animate-fade-up [animation-delay:0.3s]">
               <Link
-                href="/dashboard"
+                href="/sign-up?start_trial=1"
                 className="inline-flex items-center justify-center gap-2.5 px-8 py-4 rounded-xl bg-gradient-to-r from-[#00d2c4] via-[#06b6d4] to-[#10b981] hover:brightness-110 text-slate-950 text-base font-extrabold shadow-[0_0_24px_rgba(0,210,196,0.35)] hover:shadow-[0_0_32px_rgba(0,210,196,0.55)] hover:scale-[1.02] transition-all active:scale-[0.98] cursor-pointer"
               >
                 <Zap className="w-5 h-5 fill-slate-950" />

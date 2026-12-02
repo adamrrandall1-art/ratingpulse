@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { useRatingPulseStore } from '@/lib/store';
 import { useAuth } from '@/lib/auth-context';
+import { useUser } from '@clerk/nextjs';
 
 interface BillingSectionProps {
   business?: any;
@@ -23,17 +24,22 @@ interface BillingSectionProps {
 export default function BillingSection({ business, initialBusiness }: BillingSectionProps = {}) {
   const { profile, updateProfile } = useRatingPulseStore();
   const { user } = useAuth();
+  const { user: clerkUser, isLoaded: clerkLoaded } = useUser();
 
   const [loadingCheckout, setLoadingCheckout] = useState(false);
   const [loadingPortal, setLoadingPortal] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [liveStatus, setLiveStatus] = useState<string | null>(null);
 
+  const activeUserId = clerkUser?.id || user?.id || profile?.id;
+  const activeEmail = clerkUser?.primaryEmailAddress?.emailAddress || user?.email || profile.email;
+
   useEffect(() => {
+    if (!clerkLoaded) return;
     let isMounted = true;
     const fetchStatus = async () => {
       try {
-        const queryUser = user?.id || profile?.id;
+        const queryUser = clerkUser?.id || user?.id || profile?.id;
         const url = queryUser
           ? `/api/subscription/status?userId=${encodeURIComponent(queryUser)}&_t=${Date.now()}`
           : `/api/subscription/status?_t=${Date.now()}`;
@@ -55,7 +61,7 @@ export default function BillingSection({ business, initialBusiness }: BillingSec
     return () => {
       isMounted = false;
     };
-  }, [user?.id, profile?.id]);
+  }, [clerkLoaded, clerkUser?.id, user?.id, profile?.id]);
 
   const effectiveStatus = (liveStatus || profile.plan_status || 'no_subscription').toLowerCase();
   const isActive = effectiveStatus === 'active' || effectiveStatus === 'pro';
@@ -76,11 +82,11 @@ export default function BillingSection({ business, initialBusiness }: BillingSec
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          userId: profile.id || user?.id,
+          userId: clerkUser?.id || profile.id || user?.id,
           profileId: profile.id,
-          clerkUserId: user?.id,
-          email: user?.email || profile.email,
-          userEmail: user?.email || profile.email,
+          clerkUserId: clerkUser?.id || user?.id,
+          email: activeEmail,
+          userEmail: activeEmail,
           businessName: profile.business_name,
           businessId: profile.google_place_id || profile.id,
           customerId: profile.stripe_customer_id,
@@ -116,8 +122,8 @@ export default function BillingSection({ business, initialBusiness }: BillingSec
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          userId: user?.id || profile.id,
-          userEmail: user?.email || profile.email,
+          userId: activeUserId,
+          userEmail: activeEmail,
           customerId: profile.stripe_customer_id,
         }),
       });

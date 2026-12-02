@@ -67,7 +67,7 @@ export default function LandingPage() {
                 Sign In
               </Link>
               <Link
-                href="/signup"
+                href="/sign-up?start_trial=1"
                 className="inline-flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold px-5 py-2.5 rounded-lg shadow-sm hover:shadow transition-all"
               >
                 <span>Start Free Trial</span>
@@ -135,7 +135,7 @@ export default function LandingPage() {
                 Sign In
               </Link>
               <Link
-                href="/signup"
+                href="/sign-up?start_trial=1"
                 className="block w-full text-center px-4 py-2.5 text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg shadow-sm"
               >
                 Start Free Trial
@@ -176,7 +176,7 @@ export default function LandingPage() {
                 {/* CTA Button Row */}
                 <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3.5 pt-2">
                   <Link
-                    href="/signup"
+                    href="/sign-up?start_trial=1"
                     className="inline-flex items-center justify-center gap-2.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-base px-7 py-4 rounded-xl shadow-md hover:shadow-lg transition-all"
                   >
                     <span>Start 14-Day Free Trial</span>
@@ -587,7 +587,7 @@ export default function LandingPage() {
               </div>
 
               <Link
-                href="/signup"
+                href="/sign-up?start_trial=1"
                 className="w-full flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-base py-4 rounded-xl shadow-md hover:shadow-lg transition-all"
               >
                 <span>Start 14-Day Free Trial</span>
@@ -619,7 +619,7 @@ export default function LandingPage() {
               </p>
               <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-4">
                 <Link
-                  href="/signup"
+                  href="/sign-up?start_trial=1"
                   className="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-base px-8 py-4 rounded-xl shadow-md hover:shadow-lg transition-all"
                 >
                   <span>Start Your 14-Day Free Trial</span>

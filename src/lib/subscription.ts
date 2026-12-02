@@ -76,7 +76,7 @@ export async function checkSubscriptionAccess(
     };
   }
 
-  // 4. Resolve profile safely without passing non-UUID strings to UUID columns
+  // 4. Resolve profile strictly by exact user ID (UUID id or clerk_user_id) — never by email
   let profile: any = null;
   const isInputUuid = UUID_REGEX.test(userId);
 
@@ -97,24 +97,6 @@ export async function checkSubscriptionAccess(
         .eq('clerk_user_id', userId)
         .maybeSingle();
       if (pByClerk) profile = pByClerk;
-    }
-
-    if (!profile && email) {
-      const { data: pByEmail } = await supabaseAdmin
-        .from('profiles')
-        .select('*')
-        .eq('email', email)
-        .maybeSingle();
-      if (pByEmail) profile = pByEmail;
-    }
-
-    if (!profile && email) {
-      const { data: pByNotifEmail } = await supabaseAdmin
-        .from('profiles')
-        .select('*')
-        .eq('notification_email', email)
-        .maybeSingle();
-      if (pByNotifEmail) profile = pByNotifEmail;
     }
   } catch (err) {
     console.warn('[checkSubscriptionAccess] Profile lookup warning:', err);

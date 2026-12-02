@@ -1,10 +1,27 @@
 import React from 'react';
 import Link from 'next/link';
+import { redirect } from 'next/navigation';
 import { SignUp } from '@clerk/nextjs';
+import { auth } from '@clerk/nextjs/server';
 import BrandLogo from '@/components/BrandLogo';
 import { Sparkles, ShieldCheck } from 'lucide-react';
 
-export default function SignUpPage() {
+export default async function SignUpPage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ start_trial?: string }>;
+}) {
+  const resolvedParams = searchParams ? await searchParams : {};
+  const startTrial =
+    resolvedParams?.start_trial === '1' || resolvedParams?.start_trial === 'true';
+  const redirectTarget = startTrial ? '/dashboard?start_trial=1' : '/dashboard';
+
+  // If the user is already authenticated, send them straight to the dashboard (with trial intent if set)
+  const { userId } = await auth().catch(() => ({ userId: null }));
+  if (userId) {
+    redirect(redirectTarget);
+  }
+
   return (
     <div className="min-h-screen bg-gradient-to-b from-slate-50 via-white to-slate-50/80 text-slate-900 flex flex-col justify-between">
       {/* Top Header */}
@@ -12,7 +29,7 @@ export default function SignUpPage() {
         <div className="max-w-7xl mx-auto flex items-center justify-between">
           <BrandLogo size="md" subtitle="default" />
           <Link
-            href="/sign-in"
+            href={startTrial ? '/sign-in?redirect_url=%2Fdashboard%3Fstart_trial%3D1' : '/sign-in'}
             className="text-xs sm:text-sm text-blue-600 hover:text-blue-700 font-medium transition-colors"
           >
             Already have an account? <span className="font-bold underline decoration-blue-200 underline-offset-4 hover:decoration-blue-500">Sign In →</span>
@@ -38,6 +55,9 @@ export default function SignUpPage() {
 
           <div className="w-full flex justify-center shadow-xl shadow-slate-200/50 rounded-2xl">
             <SignUp
+              forceRedirectUrl={redirectTarget}
+              fallbackRedirectUrl={redirectTarget}
+              signInForceRedirectUrl={redirectTarget}
               appearance={{
                 elements: {
                   rootBox: "w-full",

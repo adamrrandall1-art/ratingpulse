@@ -140,7 +140,7 @@ export default function InteractiveDemo() {
 
               {/* CTA Button */}
               <Link
-                href="/dashboard"
+                href="/sign-up?start_trial=1"
                 className="w-full py-3.5 px-5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-bold text-sm shadow-lg shadow-emerald-500/20 flex items-center justify-center gap-2 transition-all"
               >
                 Start Free Trial & Collect Your First 10 Reviews
