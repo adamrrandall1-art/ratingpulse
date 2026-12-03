@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import { useRatingPulseStore, useRatingPulseZustand } from '@/lib/store';
 import { useAuth } from '@/lib/auth-context';
-import { useUser } from '@clerk/nextjs';
+import { useUser, useClerk } from '@clerk/nextjs';
 import { trackRedditEvent } from '@/lib/reddit-pixel';
 import { getStoredUtmParams, clearStoredUtmParams } from '@/lib/utm';
 import { toast } from 'sonner';
@@ -35,7 +35,8 @@ export default function DashboardClientLayout({
   const { profile, setActiveBusiness, updateProfile } = useRatingPulseStore();
   const setLiveBusiness = useRatingPulseZustand((s) => s.setLiveBusiness);
   const { user, signOut } = useAuth();
-  const { user: clerkUser, isLoaded: clerkLoaded } = useUser();
+  const { user: clerkUser, isLoaded: clerkLoaded, isSignedIn } = useUser();
+  const { signOut: clerkSignOut } = useClerk();
   const [profileDropdownOpen, setProfileDropdownOpen] = useState(false);
   const [redirectingToTrialCheckout, setRedirectingToTrialCheckout] = useState(false);
   const [startingBannerCheckout, setStartingBannerCheckout] = useState(false);
@@ -50,6 +51,34 @@ export default function DashboardClientLayout({
   });
   const dropdownRef = useRef<HTMLDivElement>(null);
   const trialCheckoutTriggeredRef = useRef(false);
+
+  // Client-side session & bfcache guard: never allow signed-out or bfcache-restored dashboard views
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+
+    if (clerkLoaded && !isSignedIn) {
+      window.location.replace('/sign-in');
+      return;
+    }
+
+    const handlePageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) {
+        if (clerkLoaded && !isSignedIn) {
+          window.location.replace('/sign-in');
+        } else {
+          // Force fresh server-verified check if restored from browser bfcache
+          window.location.reload();
+        }
+      } else if (clerkLoaded && !isSignedIn) {
+        window.location.replace('/sign-in');
+      }
+    };
+
+    window.addEventListener('pageshow', handlePageShow);
+    return () => {
+      window.removeEventListener('pageshow', handlePageShow);
+    };
+  }, [clerkLoaded, isSignedIn]);
 
   // Fetch live subscription status strictly by Clerk user_id so Preview Mode banner & send gating stay accurate
   useEffect(() => {
@@ -305,11 +334,15 @@ export default function DashboardClientLayout({
   const handleSignOut = async () => {
     setProfileDropdownOpen(false);
     try {
-      if (signOut) await signOut();
+      if (signOut) {
+        await signOut().catch(() => {});
+      }
+      await clerkSignOut({ redirectUrl: '/sign-in' });
       toast.success('Signed out successfully');
-      window.location.assign('/login');
-    } catch {
-      window.location.assign('/login');
+    } catch (err) {
+      console.error('[SignOut] Clerk signOut error:', err);
+    } finally {
+      window.location.replace('/sign-in');
     }
   };
 
@@ -327,6 +360,11 @@ export default function DashboardClientLayout({
   const isInvitesActive = pathname === '/dashboard/invites';
   const isSettingsActive = pathname === '/dashboard/settings';
   const isDashboardActive = pathname === '/dashboard';
+
+  // Never render dashboard content once Clerk confirms the user is signed out
+  if (clerkLoaded && !isSignedIn) {
+    return null;
+  }
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 font-sans antialiased flex flex-col">

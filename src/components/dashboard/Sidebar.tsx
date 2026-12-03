@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { useRatingPulseStore, isBusinessConnected } from '@/lib/store';
 import { useAuth } from '@/lib/auth-context';
+import { useClerk } from '@clerk/nextjs';
 import { toast } from 'sonner';
 import BrandLogo from '@/components/BrandLogo';
 
@@ -33,7 +34,8 @@ export default function Sidebar({
 }) {
   const pathname = usePathname();
   const { profile, activeBusiness, isDemoMode, pendingReviewsCount } = useRatingPulseStore();
-  const { user } = useAuth();
+  const { user, signOut: supabaseSignOut } = useAuth();
+  const { signOut: clerkSignOut } = useClerk();
   const [billingLoading, setBillingLoading] = useState(false);
 
   const isPro =
@@ -328,13 +330,15 @@ export default function Sidebar({
             e.stopPropagation();
             if (onClose) onClose();
             try {
-              if (user) {
-                await fetch('/api/auth/signout', { method: 'POST' }).catch(() => {});
+              if (supabaseSignOut) {
+                await supabaseSignOut().catch(() => {});
               }
+              await clerkSignOut({ redirectUrl: '/sign-in' });
               toast.success('Signed out successfully');
-              window.location.assign('/login');
-            } catch {
-              window.location.assign('/login');
+            } catch (err) {
+              console.error('[Sidebar SignOut] Clerk signOut error:', err);
+            } finally {
+              window.location.replace('/sign-in');
             }
           }}
           className="flex items-center justify-center gap-2 w-full py-2 px-3 rounded-lg text-xs font-semibold text-rose-600 hover:text-rose-700 hover:bg-rose-50 border border-rose-200 transition-colors cursor-pointer"

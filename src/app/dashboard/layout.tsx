@@ -5,6 +5,7 @@ export const revalidate = 0;
 import React from 'react';
 import { redirect } from 'next/navigation';
 import { cookies } from 'next/headers';
+import { auth } from '@clerk/nextjs/server';
 import { db } from '@/lib/db';
 import { getOrCreateUserSession } from '@/lib/auth-sync';
 import { getInitialServerBusiness } from '@/lib/server-business';
@@ -15,8 +16,15 @@ export default async function DashboardLayout({
 }: {
   children: React.ReactNode;
 }) {
+  // Strictly enforce Clerk authentication on the server; never render dashboard data when userId is null
+  await auth.protect();
+  const { userId } = await auth();
+  if (!userId) {
+    redirect('/sign-in');
+  }
+
   const session = await getOrCreateUserSession();
-  if (!session) {
+  if (!session || !session.clerkUserId) {
     redirect('/sign-in');
   }
 
