@@ -331,7 +331,7 @@ export default function LandingPage() {
                 How RatingPulse protects your reputation & scales 5-star reviews
               </h2>
               <p className="text-base sm:text-lg text-slate-600">
-                A frictionless 3-step system designed to maximize positive public reviews while intercepting dissatisfied customers privately.
+                A frictionless 3-step system designed to make leaving a Google review effortless while giving customers a fast, direct support option to reach your team.
               </p>
             </div>
 
@@ -358,7 +358,7 @@ export default function LandingPage() {
                 </div>
               </div>
 
-              {/* Card 2: Private Feedback Filter (1-3★) */}
+              {/* Card 2: Direct Support & Resolution (1-3★) */}
               <div className="bg-white rounded-2xl p-8 border border-slate-200/80 shadow-xs hover:shadow-md transition-all flex flex-col justify-between">
                 <div>
                   <div className="w-12 h-12 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center font-bold text-lg mb-6">
@@ -368,16 +368,16 @@ export default function LandingPage() {
                     Step 2 (1–3 Stars)
                   </div>
                   <h3 className="text-xl font-bold text-slate-900 mb-3">
-                    Private Feedback Filter
+                    Direct Support &amp; Resolution
                   </h3>
                   <p className="text-slate-600 text-sm leading-relaxed mb-6">
-                    Customers with issues are routed to a private resolution form. You receive an instant alert to make things right before they ever post publicly.
+                    Customers who had a less-than-perfect visit are offered a fast, direct support form so your team gets an instant alert to help right away—without ever blocking access to Google.
                   </p>
                 </div>
                 <div className="p-3 bg-amber-50/60 rounded-xl border border-amber-100 text-xs text-amber-900">
                   <div className="font-bold flex items-center gap-1.5 mb-1">
                     <ShieldCheck className="w-3.5 h-3.5 text-amber-600" />
-                    Internal Resolution Form
+                    Direct Resolution Form
                   </div>
                   <span className="text-[11px] text-amber-800">Direct owner notification sent instantly via email/SMS.</span>
                 </div>
@@ -396,7 +396,7 @@ export default function LandingPage() {
                     Google 5-Star Boost
                   </h3>
                   <p className="text-slate-600 text-sm leading-relaxed mb-6">
-                    Delighted customers are directed straight to your official Google Maps review screen with 1 tap. Pre-filled with AI guidance for fast submission.
+                    Delighted customers are directed straight to your official Google Business Profile review screen in 1 tap—making it effortless to leave a review while your service is top of mind.
                   </p>
                 </div>
                 <div className="p-3 bg-emerald-50/60 rounded-xl border border-emerald-100 text-xs text-emerald-900">
