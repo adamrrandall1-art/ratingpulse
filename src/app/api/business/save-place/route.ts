@@ -30,18 +30,18 @@ export async function handleSavePlace(req: NextRequest) {
   try {
     const body = await req.json().catch(() => ({}));
     const clerkAuth = await auth().catch(() => null);
-    const userId = body.userId || body.user_id || body.activeBusinessId || clerkAuth?.userId;
+    const userId = clerkAuth?.userId || body.userId || body.user_id || body.activeBusinessId;
 
     console.log("[SETUP_SAVE] Incoming payload:", body);
     console.log("[SETUP_SAVE] Authenticated User ID:", userId);
 
+    const explicitPlaceId = (body.placeId || body.place_id || '').trim();
     const rawInput = (
       body.input ||
+      explicitPlaceId ||
       body.googleReviewUrl ||
       body.reviewUrl ||
       body.reviewLink ||
-      body.placeId ||
-      body.place_id ||
       ''
     ).trim();
 
@@ -52,36 +52,76 @@ export async function handleSavePlace(req: NextRequest) {
       );
     }
 
-    const isDirectUrl = rawInput.startsWith('http://') || rawInput.startsWith('https://');
+    const isDirectUrl = !explicitPlaceId && (rawInput.startsWith('http://') || rawInput.startsWith('https://'));
 
-    let placeId = '';
+    let placeId = explicitPlaceId || (!isDirectUrl ? rawInput : '');
     let googleReviewUrl = '';
-    let fetchedDetails: any = null;
+    let fetchedDetails: {
+      name?: string;
+      formatted_address?: string;
+      rating?: number | null;
+      user_ratings_total?: number | null;
+    } | null = null;
 
-    if (isDirectUrl) {
-      googleReviewUrl = resolveReviewUrl(rawInput) || rawInput;
-      placeId = '';
-    } else if (rawInput) {
-      placeId = rawInput;
-      googleReviewUrl = resolveReviewUrl(placeId) || `https://www.google.com/maps/place/?q=place_id:${encodeURIComponent(placeId)}`;
+    if (placeId) {
+      googleReviewUrl = `https://search.google.com/local/writereview?placeid=${encodeURIComponent(placeId)}`;
 
       const apiKey =
         process.env.GOOGLE_PLACES_API_KEY ||
         process.env.NEXT_PUBLIC_GOOGLE_PLACES_API_KEY ||
-        'AIzaSyDdAZozLUaoBAoemqT38_bdE3QBNoFuOpY';
+        '';
 
-      try {
-        const detailsUrl = `https://maps.googleapis.com/maps/api/place/details/json?place_id=${encodeURIComponent(
-          placeId
-        )}&fields=place_id,name,formatted_address,rating,user_ratings_total,url&key=${apiKey}`;
-        const res = await fetch(detailsUrl);
-        const data = await res.json();
-        if (data.status === 'OK' && data.result) {
-          fetchedDetails = data.result;
+      if (apiKey) {
+        // Try Places API (New) first
+        try {
+          const newRes = await fetch(
+            `https://places.googleapis.com/v1/places/${encodeURIComponent(placeId)}`,
+            {
+              headers: {
+                'X-Goog-Api-Key': apiKey,
+                'X-Goog-FieldMask': 'id,displayName,formattedAddress,rating,userRatingCount',
+              },
+            }
+          );
+          if (newRes.ok) {
+            const p = await newRes.json();
+            if (p?.displayName?.text || p?.formattedAddress) {
+              fetchedDetails = {
+                name: p.displayName?.text || undefined,
+                formatted_address: p.formattedAddress || undefined,
+                rating: typeof p.rating === 'number' ? p.rating : null,
+                user_ratings_total: typeof p.userRatingCount === 'number' ? p.userRatingCount : null,
+              };
+            }
+          }
+        } catch (err) {
+          console.warn('[SETUP_SAVE] Google Places (New) lookup warning:', err);
         }
-      } catch (err) {
-        console.warn('[SETUP_SAVE] Google Places API lookup warning:', err);
+
+        // Fallback to classic Places Details API if needed
+        if (!fetchedDetails) {
+          try {
+            const detailsUrl = `https://maps.googleapis.com/maps/api/place/details/json?place_id=${encodeURIComponent(
+              placeId
+            )}&fields=place_id,name,formatted_address,rating,user_ratings_total,url&key=${apiKey}`;
+            const res = await fetch(detailsUrl);
+            const data = await res.json();
+            if (data.status === 'OK' && data.result) {
+              fetchedDetails = {
+                name: data.result.name || undefined,
+                formatted_address: data.result.formatted_address || undefined,
+                rating: typeof data.result.rating === 'number' ? data.result.rating : null,
+                user_ratings_total:
+                  typeof data.result.user_ratings_total === 'number' ? data.result.user_ratings_total : null,
+              };
+            }
+          } catch (err) {
+            console.warn('[SETUP_SAVE] Google Places API lookup warning:', err);
+          }
+        }
       }
+    } else if (isDirectUrl) {
+      googleReviewUrl = resolveReviewUrl(rawInput) || rawInput;
     }
 
     const supabase = getSupabaseAdmin();
@@ -105,28 +145,48 @@ export async function handleSavePlace(req: NextRequest) {
 
       profileId = profile?.id || (UUID_REGEX.test(userId) ? userId : crypto.randomUUID());
 
-      const businessName = body.name || body.business_name || fetchedDetails?.name || profile?.business_name || 'RatingPulse';
+      // Never fall back to a generic placeholder business name
+      const businessName =
+        (fetchedDetails?.name || body.name || body.businessName || body.business_name || profile?.business_name || '').trim();
+      const formattedAddress =
+        (fetchedDetails?.formatted_address || body.formattedAddress || body.address || profile?.formatted_address || '').trim();
+      const resolvedRating =
+        typeof fetchedDetails?.rating === 'number'
+          ? fetchedDetails.rating
+          : typeof body.rating === 'number'
+          ? body.rating
+          : null;
+      const resolvedReviewCount =
+        typeof fetchedDetails?.user_ratings_total === 'number'
+          ? fetchedDetails.user_ratings_total
+          : typeof body.reviewCount === 'number'
+          ? body.reviewCount
+          : typeof body.userRatingCount === 'number'
+          ? body.userRatingCount
+          : null;
 
       const profileUpdates: Record<string, unknown> = {
         updated_at: new Date().toISOString(),
-        isGoogleConnected: true,
         google_connected: true,
       };
 
       if (googleReviewUrl) {
         profileUpdates.review_url = googleReviewUrl;
-        profileUpdates.googleReviewUrl = googleReviewUrl;
       }
-      if (!isDirectUrl && placeId) {
+      if (placeId) {
         profileUpdates.google_place_id = placeId;
       }
       if (businessName) {
         profileUpdates.business_name = businessName;
       }
-      if (fetchedDetails) {
-        if (fetchedDetails.formatted_address) profileUpdates.formatted_address = fetchedDetails.formatted_address;
-        if (fetchedDetails.rating !== undefined && fetchedDetails.rating !== null) profileUpdates.google_rating = fetchedDetails.rating;
-        if (fetchedDetails.user_ratings_total !== undefined && fetchedDetails.user_ratings_total !== null) profileUpdates.google_review_count = fetchedDetails.user_ratings_total;
+      if (formattedAddress) {
+        profileUpdates.formatted_address = formattedAddress;
+      }
+      if (resolvedRating !== null) {
+        profileUpdates.google_rating = resolvedRating;
+      }
+      if (resolvedReviewCount !== null) {
+        profileUpdates.google_review_count = resolvedReviewCount;
       }
 
       if (profile?.id) {
@@ -135,15 +195,16 @@ export async function handleSavePlace(req: NextRequest) {
         await supabase.from('profiles').upsert({
           id: profileId,
           clerk_user_id: userId,
+          plan_status: 'none',
+          trial_ends_at: null,
           ...profileUpdates,
-        }, { onConflict: 'id' });
+        }, { onConflict: 'clerk_user_id' });
       }
 
       const settingsUpdates: Record<string, unknown> = {
         user_id: profileId,
         updated_at: new Date().toISOString(),
         google_connected: true,
-        isGoogleConnected: true,
       };
       if (googleReviewUrl) {
         settingsUpdates.google_review_url = googleReviewUrl;
@@ -154,9 +215,28 @@ export async function handleSavePlace(req: NextRequest) {
       if (businessName) {
         settingsUpdates.business_name = businessName;
       }
+      if (formattedAddress) {
+        settingsUpdates.formatted_address = formattedAddress;
+      }
+      if (resolvedRating !== null) {
+        settingsUpdates.google_rating = resolvedRating;
+      }
+      if (resolvedReviewCount !== null) {
+        settingsUpdates.google_review_count = resolvedReviewCount;
+      }
 
       try {
-        await supabase.from('business_settings').upsert(settingsUpdates, { onConflict: 'user_id' });
+        const { error: settErr } = await supabase.from('business_settings').upsert(settingsUpdates, { onConflict: 'user_id' });
+        if (settErr) {
+          // Retry with core columns if optional columns don't exist in business_settings
+          await supabase.from('business_settings').upsert({
+            user_id: profileId,
+            ...(businessName ? { business_name: businessName } : {}),
+            ...(placeId ? { place_id: placeId } : {}),
+            ...(googleReviewUrl ? { google_review_url: googleReviewUrl } : {}),
+            updated_at: new Date().toISOString(),
+          }, { onConflict: 'user_id' });
+        }
       } catch (settErr) {
         console.warn('[SETUP_SAVE] upsert business_settings warning:', settErr);
       }
@@ -165,6 +245,9 @@ export async function handleSavePlace(req: NextRequest) {
         id: profileId,
         userId: profileId,
         name: businessName,
+        address: formattedAddress,
+        rating: resolvedRating ?? 0,
+        reviewCount: resolvedReviewCount ?? 0,
         googleReviewUrl,
         reviewUrl: googleReviewUrl,
         reviewLink: googleReviewUrl,

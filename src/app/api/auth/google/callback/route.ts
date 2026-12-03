@@ -2,6 +2,7 @@ export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
 import { NextRequest, NextResponse } from 'next/server';
+import crypto from 'crypto';
 import { createClient } from '@supabase/supabase-js';
 import { auth } from '@clerk/nextjs/server';
 import { revalidatePath } from 'next/cache';
@@ -105,13 +106,14 @@ export async function GET(req: NextRequest) {
 
     console.log(`[OAuth Callback] Saving tokens for user: ${activeUserId}`);
 
-    // 2. Query Google Business Profile API for verified locations
+    // 2. Query Google Business Profile API for verified locations (no silent mock/placeholder fallbacks)
     let accountId: string | null = null;
     let accountName: string | null = null;
     let locationId: string | null = null;
     let locationTitle: string | null = null;
     let placeId: string | null = null;
     let formattedAddress: string | null = null;
+    let gbpDiscoveryError: { code: string; status?: number; message: string } | null = null;
 
     try {
       const accounts = await fetchGBPAccounts(accessToken);
@@ -137,24 +139,51 @@ export async function GET(req: NextRequest) {
           }
         }
       }
-    } catch (discoveryErr) {
-      console.warn('[GBP Discovery Warning]:', discoveryErr);
+    } catch (discoveryErr: any) {
+      const status = Number(discoveryErr?.status) || 0;
+      const code =
+        discoveryErr?.code ||
+        (status === 429 ? 'GBP_QUOTA_EXCEEDED' : status === 403 ? 'GBP_PERMISSION_DENIED' : 'GBP_API_ERROR');
+      const message =
+        discoveryErr?.message ||
+        'Google Business Profile API returned a quota or permission error.';
+      gbpDiscoveryError = { code, status: status || undefined, message };
+      console.error('[Google OAuth Callback] GBP API discovery failed (no fallback data written):', gbpDiscoveryError);
     }
 
-    // 3. Do not set hardcoded placeholder title if GBP listing title is not yet created
+    // If GBP API failed (e.g. 403/429 quota or permission error) and returned no real location,
+    // notify the user clearly instead of writing placeholder/generic data.
+    if (gbpDiscoveryError && !placeId && !locationTitle) {
+      const redirectUrl = new URL(redirectBase);
+      redirectUrl.searchParams.set('google_error', gbpDiscoveryError.code.toLowerCase());
+      redirectUrl.searchParams.set(
+        'google_error_detail',
+        gbpDiscoveryError.status === 429
+          ? 'Google Business Profile API quota exceeded (429). Use Google Places Search or paste your Place ID below to connect immediately.'
+          : gbpDiscoveryError.status === 403
+          ? 'Google Business Profile API access was denied (403). Use Google Places Search or paste your Place ID below to connect immediately.'
+          : `${gbpDiscoveryError.message} Use Google Places Search or paste your Place ID below to connect immediately.`
+      );
+      return NextResponse.redirect(redirectUrl.toString());
+    }
+
+    // 3. Never substitute a hardcoded placeholder title
     if (!locationTitle) {
-      locationTitle = '';
+      locationTitle = null;
     }
 
     // 4. Save the primary location and access credentials linked to the activeUserId / Clerk userId
     const supabase = getSupabaseAdmin();
     if (supabase && activeUserId) {
+      const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(activeUserId);
       let existingProfile: any = null;
-      try {
-        const { data: pById } = await supabase.from('profiles').select('*').eq('id', activeUserId).maybeSingle();
-        if (pById) existingProfile = pById;
-      } catch (lookupErr) {
-        console.warn('[OAuth Callback] Profile lookup by id error:', lookupErr);
+      if (isUuid) {
+        try {
+          const { data: pById } = await supabase.from('profiles').select('*').eq('id', activeUserId).maybeSingle();
+          if (pById) existingProfile = pById;
+        } catch (lookupErr) {
+          console.warn('[OAuth Callback] Profile lookup by id error:', lookupErr);
+        }
       }
 
       if (!existingProfile) {
@@ -171,7 +200,7 @@ export async function GET(req: NextRequest) {
       const profileUpdates: Record<string, unknown> = {
         google_access_token: accessToken,
         google_token_expiry: expiryDate,
-        google_connected: true,
+        google_connected: Boolean(placeId || locationTitle),
         updated_at: new Date().toISOString(),
       };
 
@@ -182,7 +211,7 @@ export async function GET(req: NextRequest) {
       if (locationTitle) profileUpdates.business_name = locationTitle;
       if (placeId) {
         profileUpdates.google_place_id = placeId;
-        profileUpdates.review_url = resolveReviewUrl(placeId) || `https://www.google.com/maps/place/?q=place_id:${placeId}`;
+        profileUpdates.review_url = `https://search.google.com/local/writereview?placeid=${encodeURIComponent(placeId)}`;
       }
       if (formattedAddress) profileUpdates.formatted_address = formattedAddress;
 
@@ -198,10 +227,12 @@ export async function GET(req: NextRequest) {
         const { error: insertErr } = await supabase
           .from('profiles')
           .upsert({
-            id: activeUserId,
+            id: isUuid ? activeUserId : crypto.randomUUID(),
             clerk_user_id: activeUserId,
+            plan_status: 'none',
+            trial_ends_at: null,
             ...profileUpdates,
-          }, { onConflict: 'id' });
+          }, { onConflict: 'clerk_user_id' });
         if (insertErr) {
           console.error('[Google OAuth Insert Profile Error]:', insertErr.message);
         }
@@ -219,7 +250,7 @@ export async function GET(req: NextRequest) {
         };
         if (placeId) {
           settingsUpdates.place_id = placeId;
-          settingsUpdates.google_review_url = resolveReviewUrl(placeId) || `https://www.google.com/maps/place/?q=place_id:${placeId}`;
+          settingsUpdates.google_review_url = `https://search.google.com/local/writereview?placeid=${encodeURIComponent(placeId)}`;
         }
 
         await supabase

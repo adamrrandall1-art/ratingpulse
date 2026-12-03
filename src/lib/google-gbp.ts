@@ -186,32 +186,45 @@ export async function getValidAccessTokenForProfile(
   }
 }
 
-export async function fetchGBPAccounts(accessToken: string): Promise<GBPAccount[]> {
-  try {
-    const res = await fetch('https://mybusinessaccountmanagement.googleapis.com/v1/accounts', {
-      headers: { Authorization: `Bearer ${accessToken}` },
-    });
-    const data = await res.json();
-    return data.accounts || [];
-  } catch (err) {
-    console.error('[fetchGBPAccounts Exception]:', err);
-    return [];
+export class GBPApiError extends Error {
+  status: number;
+  code: string;
+  constructor(message: string, status: number, code: string) {
+    super(message);
+    this.name = 'GBPApiError';
+    this.status = status;
+    this.code = code;
   }
 }
 
-export async function fetchGBPLocations(accountName: string, accessToken: string): Promise<GBPLocation[]> {
-  try {
-    const cleanAccount = accountName.startsWith('accounts/') ? accountName : `accounts/${accountName}`;
-    const url = `https://mybusinessbusinessinformation.googleapis.com/v1/${cleanAccount}/locations?readMask=name,title,storefrontAddress,metadata,websiteUri`;
-    const res = await fetch(url, {
-      headers: { Authorization: `Bearer ${accessToken}` },
-    });
-    const data = await res.json();
-    return data.locations || [];
-  } catch (err) {
-    console.error('[fetchGBPLocations Exception]:', err);
-    return [];
+export async function fetchGBPAccounts(accessToken: string): Promise<GBPAccount[]> {
+  const res = await fetch('https://mybusinessaccountmanagement.googleapis.com/v1/accounts', {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || data.error) {
+    const msg = data?.error?.message || `Google Business Profile Accounts API error (${res.status})`;
+    const code = res.status === 429 ? 'GBP_QUOTA_EXCEEDED' : res.status === 403 ? 'GBP_PERMISSION_DENIED' : 'GBP_API_ERROR';
+    console.error(`[fetchGBPAccounts] HTTP ${res.status} (${code}):`, msg);
+    throw new GBPApiError(msg, res.status, code);
   }
+  return data.accounts || [];
+}
+
+export async function fetchGBPLocations(accountName: string, accessToken: string): Promise<GBPLocation[]> {
+  const cleanAccount = accountName.startsWith('accounts/') ? accountName : `accounts/${accountName}`;
+  const url = `https://mybusinessbusinessinformation.googleapis.com/v1/${cleanAccount}/locations?readMask=name,title,storefrontAddress,metadata,websiteUri`;
+  const res = await fetch(url, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || data.error) {
+    const msg = data?.error?.message || `Google Business Profile Locations API error (${res.status})`;
+    const code = res.status === 429 ? 'GBP_QUOTA_EXCEEDED' : res.status === 403 ? 'GBP_PERMISSION_DENIED' : 'GBP_API_ERROR';
+    console.error(`[fetchGBPLocations] HTTP ${res.status} (${code}):`, msg);
+    throw new GBPApiError(msg, res.status, code);
+  }
+  return data.locations || [];
 }
 
 function parseStarRating(starRating: string): number {
