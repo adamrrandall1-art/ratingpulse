@@ -28,10 +28,10 @@ const PRIVACY_EMAIL = 'privacy@ratingpulse.co';
 
 export default function PrivacyPage() {
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-700 flex flex-col justify-between selection:bg-indigo-500/20 selection:text-indigo-900">
+    <div className="min-h-screen w-full max-w-full overflow-x-hidden bg-slate-50 text-slate-700 flex flex-col justify-between selection:bg-indigo-500/20 selection:text-indigo-900">
       {/* Header / Navigation Bar */}
       <header className="sticky top-0 z-50 bg-white/80 backdrop-blur-md border-b border-slate-200 shadow-xs">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-2">
           <Logo size="md" />
 
           <nav className="hidden sm:flex items-center gap-6 text-xs font-semibold text-slate-600">
@@ -52,16 +52,16 @@ export default function PrivacyPage() {
             </Link>
           </nav>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
             <Link
               href="/sign-in"
-              className="text-xs font-semibold text-slate-700 hover:text-indigo-600 px-3 py-1.5 rounded-lg hover:bg-slate-100 transition-colors"
+              className="text-xs font-semibold text-slate-700 hover:text-indigo-600 px-2 sm:px-3 py-1.5 rounded-lg hover:bg-slate-100 transition-colors whitespace-nowrap"
             >
               Sign In
             </Link>
             <Link
               href="/sign-up"
-              className="text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white px-3.5 py-1.5 rounded-lg shadow-sm transition-all"
+              className="text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white px-2.5 sm:px-3.5 py-1.5 rounded-lg shadow-sm transition-all whitespace-nowrap"
             >
               Create Free Account
             </Link>
@@ -93,24 +93,24 @@ export default function PrivacyPage() {
         </div>
 
         {/* Centered White Card Container */}
-        <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 sm:p-10 space-y-10">
+        <div className="w-full max-w-full overflow-hidden bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-10 space-y-8 sm:space-y-10">
 
           {/* Operator Identity Callout */}
-          <div className="p-4 rounded-xl bg-slate-50 border-l-4 border-indigo-600 text-xs sm:text-sm text-slate-700 leading-relaxed">
+          <div className="w-full max-w-full overflow-hidden p-4 rounded-xl bg-slate-50 border-l-4 border-indigo-600 text-xs sm:text-sm text-slate-700 leading-relaxed break-words">
             RatingPulse is owned and operated by <strong className="text-slate-900">{OPERATOR}</strong> (&apos;Company&apos;, &apos;we&apos;, &apos;our&apos;, or &apos;us&apos;). We are committed to transparency and the highest standards of data security and communication privacy.
           </div>
 
           {/* MANDATORY 10DLC & MOBILE INFORMATION DISCLOSURE */}
-          <section className="p-6 rounded-xl bg-blue-50/70 border border-blue-200">
+          <section className="w-full max-w-full overflow-hidden p-4 sm:p-6 rounded-xl bg-blue-50/70 border border-blue-200">
             <div className="flex items-start gap-3 sm:gap-4">
               <div className="w-10 h-10 rounded-xl bg-blue-100 border border-blue-300 flex items-center justify-center shrink-0 text-blue-700">
                 <Phone className="w-5 h-5" />
               </div>
-              <div className="space-y-3 flex-1">
+              <div className="space-y-3 flex-1 min-w-0 break-words">
                 <h2 className="text-base sm:text-lg font-bold text-slate-900">
                   Mobile Information &amp; SMS Opt-In Privacy Safeguard
                 </h2>
-                <div className="p-4 rounded-lg bg-white border border-blue-200 text-xs sm:text-sm font-semibold text-blue-950 leading-relaxed shadow-2xs">
+                <div className="w-full max-w-full overflow-hidden p-3.5 sm:p-4 rounded-lg bg-white border border-blue-200 text-xs sm:text-sm font-semibold text-blue-950 leading-relaxed shadow-2xs break-words">
                   No mobile information will be shared with third parties/affiliates for marketing/promotional purposes. All the above categories exclude text messaging originator opt-in data and consent; this information will not be shared with any third parties.
                 </div>
                 <ul className="space-y-2 pt-1 text-xs sm:text-sm text-slate-700">
@@ -132,25 +132,25 @@ export default function PrivacyPage() {
           </section>
 
           {/* MANDATORY GOOGLE API LIMITED USE DISCLOSURE */}
-          <section className="p-6 rounded-xl bg-indigo-50/70 border border-indigo-200">
+          <section className="w-full max-w-full overflow-hidden p-4 sm:p-6 rounded-xl bg-indigo-50/70 border border-indigo-200">
             <div className="flex items-start gap-3 sm:gap-4">
               <div className="w-10 h-10 rounded-xl bg-indigo-100 border border-indigo-300 flex items-center justify-center shrink-0 text-indigo-700">
                 <ShieldCheck className="w-5 h-5" />
               </div>
-              <div className="space-y-3 flex-1">
+              <div className="space-y-3 flex-1 min-w-0 break-words">
                 <h2 className="text-base sm:text-lg font-bold text-slate-900">
                   Google API Services User Data Policy — Limited Use Disclosure
                 </h2>
-                <div className="p-4 rounded-lg bg-white border border-indigo-200 text-xs sm:text-sm font-semibold text-indigo-950 leading-relaxed shadow-2xs">
+                <div className="w-full max-w-full overflow-hidden p-3.5 sm:p-4 rounded-lg bg-white border border-indigo-200 text-xs sm:text-sm font-semibold text-indigo-950 leading-relaxed shadow-2xs break-words">
                   RatingPulse&apos;s use and transfer to any other app of information received from Google APIs will adhere to the{' '}
                   <a
                     href="https://developers.google.com/terms/api-services-user-data-policy"
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="text-indigo-600 underline hover:text-indigo-800 inline-flex items-center gap-1"
+                    className="text-indigo-600 underline hover:text-indigo-800 break-words"
                   >
                     Google API Services User Data Policy
-                    <ExternalLink className="w-3 h-3" />
+                    <ExternalLink className="w-3 h-3 inline ml-1 align-text-bottom" />
                   </a>
                   , including the Limited Use requirements.
                 </div>
@@ -257,7 +257,7 @@ export default function PrivacyPage() {
             <p className="text-sm text-slate-600">
               We partner with trusted industry infrastructure providers strictly necessary to operate our service. We never sell customer or business data.
             </p>
-            <div className="overflow-x-auto">
+            <div className="w-full max-w-full overflow-x-auto">
               <table className="w-full text-xs sm:text-sm border-collapse">
                 <thead>
                   <tr className="border-b border-slate-200 bg-slate-50">
@@ -317,10 +317,10 @@ export default function PrivacyPage() {
             <p className="text-sm text-slate-600 leading-relaxed">
               If you have questions, comments, or concerns regarding this Privacy Policy or our compliance practices, please reach out to:
             </p>
-            <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs sm:text-sm text-slate-700 space-y-1">
+            <div className="w-full max-w-full overflow-hidden p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs sm:text-sm text-slate-700 space-y-1 break-words">
               <div><strong className="text-slate-900">Privacy Officer:</strong> {OPERATOR}</div>
-              <div><strong className="text-slate-900">Support &amp; Privacy Requests:</strong> <a href={`mailto:${CONTACT_EMAIL}`} className="text-indigo-600 hover:underline font-semibold">{CONTACT_EMAIL}</a></div>
-              <div><strong className="text-slate-900">Dedicated Privacy Alias:</strong> <a href={`mailto:${PRIVACY_EMAIL}`} className="text-indigo-600 hover:underline">{PRIVACY_EMAIL}</a></div>
+              <div><strong className="text-slate-900">Support &amp; Privacy Requests:</strong> <a href={`mailto:${CONTACT_EMAIL}`} className="text-indigo-600 hover:underline font-semibold break-all">{CONTACT_EMAIL}</a></div>
+              <div><strong className="text-slate-900">Dedicated Privacy Alias:</strong> <a href={`mailto:${PRIVACY_EMAIL}`} className="text-indigo-600 hover:underline break-all">{PRIVACY_EMAIL}</a></div>
             </div>
           </section>
 

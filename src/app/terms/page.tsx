@@ -31,10 +31,10 @@ const SUPPORT_EMAIL = 'support@ratingpulse.co';
 
 export default function TermsPage() {
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-700 flex flex-col justify-between selection:bg-indigo-500/20 selection:text-indigo-900">
+    <div className="min-h-screen w-full max-w-full overflow-x-hidden bg-slate-50 text-slate-700 flex flex-col justify-between selection:bg-indigo-500/20 selection:text-indigo-900">
       {/* Header / Navigation Bar */}
       <header className="sticky top-0 z-50 bg-white/80 backdrop-blur-md border-b border-slate-200 shadow-xs">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-2">
           <Logo size="md" />
 
           <nav className="hidden sm:flex items-center gap-6 text-xs font-semibold text-slate-600">
@@ -55,16 +55,16 @@ export default function TermsPage() {
             </Link>
           </nav>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
             <Link
               href="/sign-in"
-              className="text-xs font-semibold text-slate-700 hover:text-indigo-600 px-3 py-1.5 rounded-lg hover:bg-slate-100 transition-colors"
+              className="text-xs font-semibold text-slate-700 hover:text-indigo-600 px-2 sm:px-3 py-1.5 rounded-lg hover:bg-slate-100 transition-colors whitespace-nowrap"
             >
               Sign In
             </Link>
             <Link
               href="/sign-up"
-              className="text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white px-3.5 py-1.5 rounded-lg shadow-sm transition-all"
+              className="text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white px-2.5 sm:px-3.5 py-1.5 rounded-lg shadow-sm transition-all whitespace-nowrap"
             >
               Create Free Account
             </Link>
@@ -96,28 +96,28 @@ export default function TermsPage() {
         </div>
 
         {/* Centered White Card Container */}
-        <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 sm:p-10 space-y-10">
+        <div className="w-full max-w-full overflow-hidden bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-10 space-y-8 sm:space-y-10">
 
           {/* Operator Notice */}
-          <div className="p-4 rounded-xl bg-slate-50 border-l-4 border-indigo-600 text-xs sm:text-sm text-slate-700 leading-relaxed">
+          <div className="w-full max-w-full overflow-hidden p-4 rounded-xl bg-slate-50 border-l-4 border-indigo-600 text-xs sm:text-sm text-slate-700 leading-relaxed break-words">
             RatingPulse is owned and operated by <strong className="text-slate-900">{OPERATOR}</strong> (&apos;Company&apos;, &apos;we&apos;, &apos;our&apos;, or &apos;us&apos;). All services, billing, and contractual obligations are administered in accordance with these Terms.
           </div>
 
           {/* A2P SMS MANDATORY DISCLOSURE CALLOUT */}
-          <section className="p-6 rounded-xl bg-emerald-50/70 border border-emerald-200">
+          <section className="w-full max-w-full overflow-hidden p-4 sm:p-6 rounded-xl bg-emerald-50/70 border border-emerald-200">
             <div className="flex items-start gap-3 sm:gap-4">
               <div className="w-10 h-10 rounded-xl bg-emerald-100 border border-emerald-300 flex items-center justify-center shrink-0 text-emerald-700">
                 <MessageSquare className="w-5 h-5" />
               </div>
-              <div className="space-y-3 flex-1">
+              <div className="space-y-3 flex-1 min-w-0 break-words">
                 <h2 className="text-base sm:text-lg font-bold text-slate-900">
                   A2P 10DLC SMS Program Mandatory Disclosure
                 </h2>
                 <p className="text-xs sm:text-sm text-slate-700 leading-relaxed">
                   RatingPulse operates an Application-to-Person (A2P) SMS messaging program on behalf of subscribing businesses. When sending SMS review invites, the following mandatory disclosures apply:
                 </p>
-                <div className="p-4 rounded-lg bg-white border border-emerald-200 text-xs sm:text-sm font-medium text-slate-800 leading-relaxed shadow-2xs">
-                  RatingPulse provides SMS notifications for service feedback and review collection. Message frequency varies. Message and data rates may apply. Reply <strong className="text-emerald-700 font-bold">STOP</strong> to cancel at any time. Reply <strong className="text-emerald-700 font-bold">HELP</strong> for assistance or email <a href={`mailto:${SUPPORT_EMAIL}`} className="text-indigo-600 underline font-semibold">{SUPPORT_EMAIL}</a>.
+                <div className="w-full max-w-full overflow-hidden p-3.5 sm:p-4 rounded-lg bg-white border border-emerald-200 text-xs sm:text-sm font-medium text-slate-800 leading-relaxed shadow-2xs break-words">
+                  RatingPulse provides SMS notifications for service feedback and review collection. Message frequency varies. Message and data rates may apply. Reply <strong className="text-emerald-700 font-bold">STOP</strong> to cancel at any time. Reply <strong className="text-emerald-700 font-bold">HELP</strong> for assistance or email <a href={`mailto:${SUPPORT_EMAIL}`} className="text-indigo-600 underline font-semibold break-all">{SUPPORT_EMAIL}</a>.
                 </div>
                 <ul className="space-y-2 pt-1 text-xs sm:text-sm text-slate-700">
                   <li className="flex items-start gap-2">
@@ -228,9 +228,9 @@ export default function TermsPage() {
             <h2 className="text-xl font-bold text-slate-900 pb-2 border-b border-slate-100">
               5. SMS Messaging Obligations &amp; TCPA Representation
             </h2>
-            <div className="p-5 rounded-xl bg-blue-50/70 border border-blue-200 space-y-2">
-              <div className="flex items-center gap-2 text-blue-900 font-bold text-sm">
-                <Lock className="w-4 h-4 text-blue-700" />
+            <div className="w-full max-w-full overflow-hidden p-4 sm:p-5 rounded-xl bg-blue-50/70 border border-blue-200 space-y-2 break-words">
+              <div className="flex items-start gap-2 text-blue-900 font-bold text-sm">
+                <Lock className="w-4 h-4 text-blue-700 shrink-0 mt-0.5" />
                 <span>Telephone Consumer Protection Act (TCPA) &amp; SMS Compliance Representation</span>
               </div>
               <p className="text-xs sm:text-sm text-blue-950 leading-relaxed font-medium">
@@ -253,9 +253,9 @@ export default function TermsPage() {
               <ShieldAlert className="w-5 h-5 text-amber-600" />
               <span>6. HIPAA &amp; Protected Health Information (PHI) Notice</span>
             </h2>
-            <div className="p-5 rounded-xl bg-amber-50/80 border border-amber-300 space-y-2">
-              <div className="flex items-center gap-2 text-amber-900 font-bold text-sm">
-                <AlertTriangle className="w-4 h-4 text-amber-700" />
+            <div className="w-full max-w-full overflow-hidden p-4 sm:p-5 rounded-xl bg-amber-50/80 border border-amber-300 space-y-2 break-words">
+              <div className="flex items-start gap-2 text-amber-900 font-bold text-sm">
+                <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
                 <span>Important Healthcare Provider Notice</span>
               </div>
               <p className="text-xs sm:text-sm text-amber-950 leading-relaxed font-medium">
@@ -295,10 +295,10 @@ export default function TermsPage() {
             <p className="text-sm text-slate-600 leading-relaxed">
               These Terms shall be governed by the laws of the State of New York and the United States, without regard to conflict of law principles. Any legal notices or inquiries regarding these Terms should be directed to:
             </p>
-            <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs sm:text-sm text-slate-700 space-y-1">
-              <div><strong className="text-slate-900">Primary Support &amp; Inquiries:</strong> <a href={`mailto:${CONTACT_EMAIL}`} className="text-indigo-600 hover:underline font-semibold">{CONTACT_EMAIL}</a></div>
-              <div><strong className="text-slate-900">Legal Notices:</strong> <a href={`mailto:${LEGAL_EMAIL}`} className="text-indigo-600 hover:underline">{LEGAL_EMAIL}</a></div>
-              <div><strong className="text-slate-900">Billing &amp; Refunds:</strong> <a href={`mailto:${BILLING_EMAIL}`} className="text-indigo-600 hover:underline">{BILLING_EMAIL}</a></div>
+            <div className="w-full max-w-full overflow-hidden p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs sm:text-sm text-slate-700 space-y-1 break-words">
+              <div><strong className="text-slate-900">Primary Support &amp; Inquiries:</strong> <a href={`mailto:${CONTACT_EMAIL}`} className="text-indigo-600 hover:underline font-semibold break-all">{CONTACT_EMAIL}</a></div>
+              <div><strong className="text-slate-900">Legal Notices:</strong> <a href={`mailto:${LEGAL_EMAIL}`} className="text-indigo-600 hover:underline break-all">{LEGAL_EMAIL}</a></div>
+              <div><strong className="text-slate-900">Billing &amp; Refunds:</strong> <a href={`mailto:${BILLING_EMAIL}`} className="text-indigo-600 hover:underline break-all">{BILLING_EMAIL}</a></div>
             </div>
           </section>
 

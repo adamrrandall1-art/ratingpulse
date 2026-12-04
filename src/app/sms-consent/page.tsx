@@ -76,10 +76,10 @@ export default function SmsConsentPage() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-700 flex flex-col justify-between selection:bg-indigo-500/20 selection:text-indigo-900">
+    <div className="min-h-screen w-full max-w-full overflow-x-hidden bg-slate-50 text-slate-700 flex flex-col justify-between selection:bg-indigo-500/20 selection:text-indigo-900">
       {/* Header / Navigation Bar */}
       <header className="sticky top-0 z-50 bg-white/80 backdrop-blur-md border-b border-slate-200 shadow-xs">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-2">
           <Logo size="md" />
 
           <nav className="hidden sm:flex items-center gap-6 text-xs font-semibold text-slate-600">
@@ -100,16 +100,16 @@ export default function SmsConsentPage() {
             </Link>
           </nav>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
             <Link
               href="/sign-in"
-              className="text-xs font-semibold text-slate-700 hover:text-indigo-600 px-3 py-1.5 rounded-lg hover:bg-slate-100 transition-colors"
+              className="text-xs font-semibold text-slate-700 hover:text-indigo-600 px-2 sm:px-3 py-1.5 rounded-lg hover:bg-slate-100 transition-colors whitespace-nowrap"
             >
               Sign In
             </Link>
             <Link
               href="/sign-up"
-              className="text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white px-3.5 py-1.5 rounded-lg shadow-sm transition-all"
+              className="text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white px-2.5 sm:px-3.5 py-1.5 rounded-lg shadow-sm transition-all whitespace-nowrap"
             >
               Create Free Account
             </Link>
@@ -141,19 +141,19 @@ export default function SmsConsentPage() {
         </div>
 
         {/* Centered White Card Container */}
-        <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 sm:p-10 space-y-10">
+        <div className="w-full max-w-full overflow-hidden bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-10 space-y-8 sm:space-y-10">
 
           {/* Mandatory A2P 10DLC Non-Sharing & Privacy Guarantee */}
-          <section className="p-6 rounded-xl bg-blue-50/70 border border-blue-200">
+          <section className="w-full max-w-full overflow-hidden p-4 sm:p-6 rounded-xl bg-blue-50/70 border border-blue-200">
             <div className="flex items-start gap-3 sm:gap-4">
               <div className="w-10 h-10 rounded-xl bg-blue-100 border border-blue-300 flex items-center justify-center shrink-0 text-blue-700">
                 <Lock className="w-5 h-5" />
               </div>
-              <div className="space-y-2.5 flex-1">
+              <div className="space-y-2.5 flex-1 min-w-0 break-words">
                 <h2 className="text-base sm:text-lg font-bold text-slate-900">
                   Mobile Number &amp; SMS Opt-In Privacy Guarantee (A2P 10DLC)
                 </h2>
-                <div className="p-4 rounded-lg bg-white border border-blue-200 text-xs sm:text-sm font-semibold text-blue-950 leading-relaxed shadow-2xs">
+                <div className="w-full max-w-full overflow-hidden p-3.5 sm:p-4 rounded-lg bg-white border border-blue-200 text-xs sm:text-sm font-semibold text-blue-950 leading-relaxed shadow-2xs break-words">
                   No mobile information will be shared with third parties or affiliates for marketing or promotional purposes. SMS opt-in data, consent records, and phone numbers are never sold, rented, or shared with third parties or affiliates.
                 </div>
                 <p className="text-xs text-slate-600 leading-relaxed">
@@ -164,21 +164,21 @@ export default function SmsConsentPage() {
           </section>
 
           {/* Two-Column Demo Opt-In and Policies */}
-          <div className="grid md:grid-cols-12 gap-8 items-start">
+          <div className="grid md:grid-cols-12 gap-6 sm:gap-8 items-start">
             
             {/* Left Column: Interactive Intake Form Demonstration */}
-            <div className="md:col-span-7 bg-slate-50 border border-slate-200 rounded-2xl p-6 sm:p-7 shadow-xs relative">
-              <div className="flex items-center justify-between pb-4 border-b border-slate-200 mb-6">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-indigo-100 border border-indigo-200 flex items-center justify-center text-indigo-600">
+            <div className="md:col-span-7 min-w-0 w-full max-w-full overflow-hidden bg-slate-50 border border-slate-200 rounded-2xl p-4 sm:p-7 shadow-xs relative">
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-slate-200 mb-6">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-10 h-10 rounded-xl bg-indigo-100 border border-indigo-200 flex items-center justify-center text-indigo-600 shrink-0">
                     <Smartphone className="w-5 h-5" />
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <h2 className="text-sm font-bold text-slate-900">Digital Intake &amp; Opt-In Form</h2>
                     <p className="text-[11px] text-slate-500">Standard point-of-sale customer workflow</p>
                   </div>
                 </div>
-                <span className="text-[11px] font-bold text-indigo-700 bg-indigo-100 border border-indigo-200 px-2.5 py-0.5 rounded-full">
+                <span className="text-[11px] font-bold text-indigo-700 bg-indigo-100 border border-indigo-200 px-2.5 py-0.5 rounded-full shrink-0">
                   Interactive Demo
                 </span>
               </div>
@@ -299,10 +299,10 @@ export default function SmsConsentPage() {
             </div>
 
             {/* Right Column: Detailed Compliance Disclosures & Policies */}
-            <div className="md:col-span-5 space-y-4">
-              <div className="bg-slate-50 border border-slate-200 rounded-2xl p-5 space-y-2">
+            <div className="md:col-span-5 min-w-0 w-full max-w-full space-y-4">
+              <div className="w-full max-w-full overflow-hidden bg-slate-50 border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-2 break-words">
                 <h3 className="text-xs sm:text-sm font-bold text-slate-900 flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
                   <span>How Opt-in is Collected</span>
                 </h3>
                 <p className="text-xs text-slate-600 leading-relaxed">
@@ -310,9 +310,9 @@ export default function SmsConsentPage() {
                 </p>
               </div>
 
-              <div className="bg-slate-50 border border-slate-200 rounded-2xl p-5 space-y-2">
+              <div className="w-full max-w-full overflow-hidden bg-slate-50 border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-2 break-words">
                 <h3 className="text-xs sm:text-sm font-bold text-slate-900 flex items-center gap-2">
-                  <AlertCircle className="w-4 h-4 text-amber-600" />
+                  <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
                   <span>Instant Opt-Out / STOP Handling</span>
                 </h3>
                 <p className="text-xs text-slate-600 leading-relaxed">
@@ -320,9 +320,9 @@ export default function SmsConsentPage() {
                 </p>
               </div>
 
-              <div className="bg-slate-50 border border-slate-200 rounded-2xl p-5 space-y-2">
+              <div className="w-full max-w-full overflow-hidden bg-slate-50 border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-2 break-words">
                 <h3 className="text-xs sm:text-sm font-bold text-slate-900 flex items-center gap-2">
-                  <Clock className="w-4 h-4 text-blue-600" />
+                  <Clock className="w-4 h-4 text-blue-600 shrink-0" />
                   <span>TCPA Quiet Hours Compliance (8 AM – 9 PM)</span>
                 </h3>
                 <p className="text-xs text-slate-600 leading-relaxed">
@@ -330,16 +330,16 @@ export default function SmsConsentPage() {
                 </p>
               </div>
 
-              <div className="bg-slate-50 border border-slate-200 rounded-2xl p-5 space-y-2">
+              <div className="w-full max-w-full overflow-hidden bg-slate-50 border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-2 break-words">
                 <h3 className="text-xs sm:text-sm font-bold text-slate-900 flex items-center gap-2">
-                  <HelpCircle className="w-4 h-4 text-indigo-600" />
+                  <HelpCircle className="w-4 h-4 text-indigo-600 shrink-0" />
                   <span>Program Terms &amp; Carrier Disclosures</span>
                 </h3>
                 <ul className="text-xs text-slate-600 space-y-1.5 list-disc list-inside">
                   <li><strong className="text-slate-800">Frequency:</strong> Message frequency varies (typically 1 invitation per completed service).</li>
                   <li><strong className="text-slate-800">Rates:</strong> Message and data rates may apply.</li>
                   <li><strong className="text-slate-800">Opt-Out:</strong> Reply <strong className="text-slate-800">STOP</strong> at any time to opt out immediately.</li>
-                  <li><strong className="text-slate-800">Support:</strong> Reply <strong className="text-slate-800">HELP</strong> or email <a href="mailto:support@ratingpulse.co" className="text-indigo-600 underline font-semibold">support@ratingpulse.co</a>.</li>
+                  <li><strong className="text-slate-800">Support:</strong> Reply <strong className="text-slate-800">HELP</strong> or email <a href="mailto:support@ratingpulse.co" className="text-indigo-600 underline font-semibold break-all">support@ratingpulse.co</a>.</li>
                 </ul>
               </div>
             </div>
@@ -347,13 +347,14 @@ export default function SmsConsentPage() {
           </div>
 
           {/* Sample Transactional SMS Message Preview */}
-          <div className="p-6 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+          <div className="w-full max-w-full overflow-hidden p-4 sm:p-6 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
             <div className="flex items-center gap-2 text-xs sm:text-sm font-bold text-slate-900">
-              <Building2 className="w-4 h-4 text-indigo-600" />
+              <Building2 className="w-4 h-4 text-indigo-600 shrink-0" />
               <span>Sample Transactional SMS Content</span>
             </div>
-            <div className="p-4 bg-white border border-slate-200 rounded-xl font-mono text-xs text-slate-700 leading-relaxed shadow-2xs">
-              &quot;Hi Jane, thank you for choosing RatingPulse! Could you take 30 seconds to share your feedback on Google? It means the world to our team: https://ratingpulse.co/rate/demo. Reply STOP to cancel.&quot;
+            <div className="w-full max-w-full overflow-hidden p-3.5 sm:p-4 bg-white border border-slate-200 rounded-xl font-mono text-xs text-slate-700 leading-relaxed shadow-2xs whitespace-pre-wrap break-words">
+              &quot;Hi Jane, thank you for choosing RatingPulse! Could you take 30 seconds to share your feedback on Google? It means the world to our team:{' '}
+              <span className="break-all">https://ratingpulse.co/rate/demo</span>. Reply STOP to cancel.&quot;
             </div>
           </div>
 
