@@ -170,7 +170,7 @@ export default function LandingPage() {
 
                 {/* Sub-copy */}
                 <p className="text-lg sm:text-xl text-slate-600 leading-relaxed max-w-2xl">
-                  Automatically send gentle SMS review invites after customer visits. Route delighted customers directly to Google Maps, while filtering private feedback before it ever reaches the web.
+                  Send customers a 1-tap link to leave a Google review—and capture private service feedback so you can resolve issues fast.
                 </p>
 
                 {/* CTA Button Row */}
@@ -358,7 +358,7 @@ export default function LandingPage() {
                 </div>
               </div>
 
-              {/* Card 2: Direct Support & Resolution (1-3★) */}
+              {/* Card 2: Instant Service Recovery (1-3★) */}
               <div className="bg-white rounded-2xl p-8 border border-slate-200/80 shadow-xs hover:shadow-md transition-all flex flex-col justify-between">
                 <div>
                   <div className="w-12 h-12 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center font-bold text-lg mb-6">
@@ -368,10 +368,10 @@ export default function LandingPage() {
                     Step 2 (1–3 Stars)
                   </div>
                   <h3 className="text-xl font-bold text-slate-900 mb-3">
-                    Direct Support &amp; Resolution
+                    Instant Service Recovery
                   </h3>
                   <p className="text-slate-600 text-sm leading-relaxed mb-6">
-                    Customers who had a less-than-perfect visit are offered a fast, direct support form so your team gets an instant alert to help right away—without ever blocking access to Google.
+                    Customers who had a less-than-perfect visit can message your team directly for fast resolution—while always keeping direct access to leave a public review on Google.
                   </p>
                 </div>
                 <div className="p-3 bg-amber-50/60 rounded-xl border border-amber-100 text-xs text-amber-900">
@@ -383,7 +383,7 @@ export default function LandingPage() {
                 </div>
               </div>
 
-              {/* Card 3: Google 5-Star Boost (4-5★) */}
+              {/* Card 3: 1-Tap Google Review Link (4-5★) */}
               <div className="bg-white rounded-2xl p-8 border border-slate-200/80 shadow-xs hover:shadow-md transition-all flex flex-col justify-between">
                 <div>
                   <div className="w-12 h-12 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold text-lg mb-6">
@@ -393,10 +393,10 @@ export default function LandingPage() {
                     Step 3 (4–5 Stars)
                   </div>
                   <h3 className="text-xl font-bold text-slate-900 mb-3">
-                    Google 5-Star Boost
+                    1-Tap Google Review Link
                   </h3>
                   <p className="text-slate-600 text-sm leading-relaxed mb-6">
-                    Delighted customers are directed straight to your official Google Business Profile review screen in 1 tap—making it effortless to leave a review while your service is top of mind.
+                    Customers are directed straight to your official Google Business Profile review screen in 1 tap—making it effortless to leave an authentic review while your service is top of mind.
                   </p>
                 </div>
                 <div className="p-3 bg-emerald-50/60 rounded-xl border border-emerald-100 text-xs text-emerald-900">
@@ -570,7 +570,7 @@ export default function LandingPage() {
                 </div>
                 <div className="flex items-center gap-3">
                   <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
-                  <span><strong>Private Feedback Filter</strong> (1-3★ protection)</span>
+                  <span><strong>Instant Private Feedback</strong> &amp; Service Alerts</span>
                 </div>
                 <div className="flex items-center gap-3">
                   <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />

@@ -434,18 +434,15 @@ function ReviewGateContent() {
 
                 {/* Google & FTC Compliant Secondary Public Option */}
                 <div className="pt-3 border-t border-slate-700/60 text-center">
-                  <p className="text-[11px] text-slate-400">
-                    Prefer to share your feedback publicly?{' '}
-                    <a
-                      href={resolvedGoogleUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-blue-400 hover:text-blue-300 font-semibold underline inline-flex items-center gap-1 transition-colors"
-                    >
-                      <span>Leave a review on Google instead</span>
-                      <ExternalLink className="w-3 h-3 inline" />
-                    </a>
-                  </p>
+                  <a
+                    href={resolvedGoogleUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-[11px] text-slate-400 hover:text-blue-300 underline inline-flex items-center gap-1 transition-colors"
+                  >
+                    <span>Or leave a public review on Google</span>
+                    <ExternalLink className="w-3 h-3 inline" />
+                  </a>
                 </div>
               </form>
             )}

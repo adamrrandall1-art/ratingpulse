@@ -76,11 +76,11 @@ export const initialInvites: Invite[] = [];
 export const landingFaqs = [
   {
     question: "How does RatingPulse get more Google reviews?",
-    answer: "Most happy customers simply forget to leave a review if not asked immediately. RatingPulse automates review collection by sending a friendly, personalized SMS invite to your customer right after service is completed. With a single tap, customers are taken directly to your Google Business Profile review form with 5 stars pre-selected—eliminating friction and turning everyday transactions into genuine 5-star ratings. Most businesses see a 300%+ increase in reviews within their first 30 days."
+    answer: "Most happy customers simply forget to leave a review if not asked immediately. RatingPulse automates review collection by sending a friendly, personalized SMS or email invite right after service is completed. With a single tap, customers are taken directly to your official Google Business Profile review screen with zero friction—making it effortless to share their genuine experience."
   },
   {
     question: "Does this comply with Google's review guidelines?",
-    answer: "Yes, 100%. RatingPulse is strictly compliant with Google's Business Profile Policies and anti-review-gating guidelines, as well as TCPA carrier regulations. We do not gate, block, or incentivize reviews. All customers are given the direct option to post on Google, while an integrated private resolution pathway allows customers with constructive feedback to reach you directly before posting publicly."
+    answer: "Yes, 100%. RatingPulse is strictly compliant with Google's Business Profile review policies and TCPA carrier regulations. RatingPulse never incentivizes reviews, pre-selects star ratings, pre-fills customer review text, or prevents any customer from leaving a public Google review. Every customer always has direct access to your official Google Business Profile review link, alongside an optional private feedback form for fast service recovery."
   },
   {
     question: "How do the AI review replies work?",
