@@ -159,18 +159,18 @@ export default function LandingPage() {
                 {/* Eyebrow Badge */}
                 <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-blue-50 border border-blue-100 text-blue-700 text-xs font-semibold tracking-wide">
                   <Sparkles className="w-3.5 h-3.5 text-blue-600" />
-                  <span>Automated Google Review System</span>
+                  <span>5-Second Google Review System</span>
                 </div>
 
                 {/* High-Converting Headline */}
                 <h1 className="text-4xl sm:text-5xl lg:text-6xl font-extrabold text-slate-900 tracking-tight leading-[1.12]">
                   Turn happy customers into{' '}
-                  <span className="text-blue-600">5-star Google reviews</span> on autopilot.
+                  <span className="text-blue-600">5-star Google reviews</span> in 5 seconds.
                 </h1>
 
                 {/* Sub-copy */}
                 <p className="text-lg sm:text-xl text-slate-600 leading-relaxed max-w-2xl">
-                  Send customers a 1-tap link to leave a Google review—and capture private service feedback so you can resolve issues fast.
+                  Text customers a 1-tap review invite from your phone or desk right after service. Capture private feedback on rough visits while guiding happy customers straight to your Google Maps review screen.
                 </p>
 
                 {/* CTA Button Row */}
@@ -269,7 +269,7 @@ export default function LandingPage() {
                       <span className="text-xs font-semibold text-emerald-600">+48 this month</span>
                     </div>
                     <p className="text-[10px] text-slate-500 mt-0.5">
-                      100% automated SMS response rate
+                      Sent via dedicated 10DLC business line
                     </p>
                   </div>
 
@@ -337,7 +337,7 @@ export default function LandingPage() {
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
               
-              {/* Card 1: Automated SMS Invite */}
+              {/* Card 1: 2-Tap SMS Invite */}
               <div className="bg-white rounded-2xl p-8 border border-slate-200/80 shadow-xs hover:shadow-md transition-all flex flex-col justify-between">
                 <div>
                   <div className="w-12 h-12 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center font-bold text-lg mb-6">
@@ -347,10 +347,10 @@ export default function LandingPage() {
                     Step 1
                   </div>
                   <h3 className="text-xl font-bold text-slate-900 mb-3">
-                    Automated SMS Invite
+                    2-Tap SMS Invite
                   </h3>
                   <p className="text-slate-600 text-sm leading-relaxed mb-6">
-                    Customers receive a polite, customized SMS right after their appointment or purchase. 98% open rate with zero awkward in-person review requests.
+                    Enter a customer&apos;s name and number from your phone or computer in seconds to send a branded, 10DLC-compliant text invite while your service is still fresh.
                   </p>
                 </div>
                 <div className="p-3 bg-slate-50 rounded-xl border border-slate-100 text-xs text-slate-700 font-mono">
@@ -566,7 +566,7 @@ export default function LandingPage() {
               <div className="py-8 space-y-3.5 text-sm text-slate-700">
                 <div className="flex items-center gap-3">
                   <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
-                  <span><strong>Unlimited</strong> Automated SMS Review Invites</span>
+                  <span><strong>Unlimited</strong> 1-Tap SMS Review Invites</span>
                 </div>
                 <div className="flex items-center gap-3">
                   <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
@@ -582,7 +582,7 @@ export default function LandingPage() {
                 </div>
                 <div className="flex items-center gap-3">
                   <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
-                  <span><strong>Official 10DLC & TCPA</strong> carrier compliance</span>
+                  <span><strong>Dedicated 10DLC</strong> business number &amp; TCPA compliance</span>
                 </div>
                 <div className="flex items-center gap-3">
                   <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
@@ -622,7 +622,7 @@ export default function LandingPage() {
                 Ready to dominate your local Google Maps rankings?
               </h2>
               <p className="text-slate-600 text-base sm:text-lg max-w-xl mx-auto">
-                Set up your account in 2 minutes. Start collecting automated 5-star Google reviews today with zero commitment.
+                Set up your account in 2 minutes. Start sending 5-second Google review invites today with zero commitment.
               </p>
               <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-4">
                 <Link

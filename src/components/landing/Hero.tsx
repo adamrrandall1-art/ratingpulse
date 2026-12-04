@@ -54,19 +54,19 @@ export default function Hero() {
             <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#00d2c4]/10 border border-[#00d2c4]/30 text-[#00d2c4] text-xs font-bold mb-8 animate-fade-up shadow-[0_0_15px_rgba(0,210,196,0.15)]">
               <span className="flex h-2 w-2 rounded-full bg-[#00d2c4] animate-ping" />
               <Zap className="w-3.5 h-3.5 text-[#00d2c4] fill-[#00d2c4]" />
-              <span>⚡ Automated SMS Review Acceleration — Live</span>
+              <span>⚡ 5-Second Google Review System — Live</span>
             </div>
 
             {/* Main Headline */}
             <h1 className="text-4xl sm:text-5xl lg:text-[3.6rem] font-extrabold tracking-tight text-white leading-[1.08] animate-fade-up [animation-delay:0.1s]">
-              Automate Your Client Reviews.{' '}
+              5-Second Google Review System.{' '}
               <br />
               <span className="text-shimmer drop-shadow-[0_0_24px_rgba(0,210,196,0.45)]">Boost Local Sales.</span>
             </h1>
 
             {/* Subheading */}
             <p className="mt-6 text-lg text-slate-300 max-w-xl leading-relaxed animate-fade-up [animation-delay:0.2s]">
-              Send automated SMS review invites the moment a job is done. Let AI draft SEO-optimized replies. Publish to Google in 1-tap. Watch your Maps ranking climb.
+              Text customers a 1-tap review invite from your phone or desk right after service. Capture private feedback on rough visits while guiding happy customers straight to your Google Maps review screen.
             </p>
 
             {/* CTA Group */}

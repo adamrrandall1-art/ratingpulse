@@ -25,7 +25,7 @@ export default function FAQ() {
             Got Questions? We&apos;ve Got Answers.
           </h2>
           <p className="text-base sm:text-lg text-slate-600">
-            Everything you need to know about automating 5-star Google review collection with RatingPulse.
+            Everything you need to know about collecting more 5-star Google reviews with RatingPulse.
           </p>
         </div>
 

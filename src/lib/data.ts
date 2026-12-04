@@ -76,7 +76,7 @@ export const initialInvites: Invite[] = [];
 export const landingFaqs = [
   {
     question: "How does RatingPulse get more Google reviews?",
-    answer: "Most happy customers simply forget to leave a review if not asked immediately. RatingPulse automates review collection by sending a friendly, personalized SMS or email invite right after service is completed. With a single tap, customers are taken directly to your official Google Business Profile review screen with zero friction—making it effortless to share their genuine experience."
+    answer: "Most happy customers simply forget to leave a review if not asked while the visit is still fresh. With RatingPulse, you enter a customer's name and phone number from your phone or desk and send a personalized SMS invite in two taps via a dedicated 10DLC business number—no complex POS integration required. With a single tap, happy customers go straight to your official Google Business Profile review screen, while anyone who had a rough visit can send private feedback alerts directly to your team—and our Gemini AI assistant helps you draft thoughtful replies in seconds."
   },
   {
     question: "Does this comply with Google's review guidelines?",
