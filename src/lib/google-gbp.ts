@@ -85,7 +85,7 @@ export function generateGoogleAuthUrl(stateData: { userId?: string; returnUrl?: 
     response_type: 'code',
     scope: GOOGLE_OAUTH_SCOPES,
     access_type: 'offline',
-    prompt: 'consent',
+    prompt: 'select_account consent',
     include_granted_scopes: 'true',
     state: encodedState,
   });

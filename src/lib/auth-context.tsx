@@ -185,6 +185,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         provider: 'google',
         options: {
           redirectTo: 'https://ratingpulse.co/auth/callback',
+          queryParams: {
+            prompt: 'select_account',
+          },
         },
       });
       return { error: error ? error.message : null };

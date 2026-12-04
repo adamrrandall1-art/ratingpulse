@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import { useRatingPulseStore, useRatingPulseZustand } from '@/lib/store';
 import { useAuth } from '@/lib/auth-context';
-import { useUser, useClerk } from '@clerk/nextjs';
+import { useUser, useClerk, useSession } from '@clerk/nextjs';
 import { trackRedditEvent } from '@/lib/reddit-pixel';
 import { getStoredUtmParams, clearStoredUtmParams } from '@/lib/utm';
 import { clearLocalWorkspaceState } from '@/lib/workspace-cleanup';
@@ -38,6 +38,7 @@ export default function DashboardClientLayout({
   const { user, signOut } = useAuth();
   const { user: clerkUser, isLoaded: clerkLoaded, isSignedIn } = useUser();
   const { signOut: clerkSignOut } = useClerk();
+  const { session } = useSession();
   const [profileDropdownOpen, setProfileDropdownOpen] = useState(false);
   const [redirectingToTrialCheckout, setRedirectingToTrialCheckout] = useState(false);
   const [startingBannerCheckout, setStartingBannerCheckout] = useState(false);
@@ -64,13 +65,10 @@ export default function DashboardClientLayout({
 
     const handlePageShow = (event: PageTransitionEvent) => {
       if (event.persisted) {
-        if (clerkLoaded && !isSignedIn) {
-          window.location.replace('/sign-in');
-        } else {
-          // Force fresh server-verified check if restored from browser bfcache
-          window.location.reload();
-        }
-      } else if (clerkLoaded && !isSignedIn) {
+        window.location.reload();
+        return;
+      }
+      if (clerkLoaded && !isSignedIn) {
         window.location.replace('/sign-in');
       }
     };
@@ -339,6 +337,7 @@ export default function DashboardClientLayout({
       if (signOut) {
         await signOut().catch(() => {});
       }
+      await session?.reload().catch(() => {});
       await clerkSignOut({ redirectUrl: '/sign-in' });
       toast.success('Signed out successfully');
     } catch (err) {

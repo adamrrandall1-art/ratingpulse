@@ -35,6 +35,7 @@ export default function SignInPage() {
 
           <div className="w-full flex justify-center shadow-xl shadow-slate-200/50 rounded-2xl">
             <SignIn
+              oidcPrompt="select_account"
               appearance={{
                 elements: {
                   rootBox: "w-full",

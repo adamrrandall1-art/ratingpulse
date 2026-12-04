@@ -57,6 +57,7 @@ export default async function SignUpPage({
 
           <div className="w-full flex justify-center shadow-xl shadow-slate-200/50 rounded-2xl">
             <SignUp
+              oidcPrompt="select_account"
               forceRedirectUrl={redirectTarget}
               fallbackRedirectUrl={redirectTarget}
               signInForceRedirectUrl={redirectTarget}

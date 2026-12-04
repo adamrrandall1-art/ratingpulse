@@ -38,7 +38,7 @@ export async function GET(req: NextRequest) {
       redirect_uri: redirectUri,
       response_type: 'code',
       access_type: 'offline',
-      prompt: 'consent',
+      prompt: 'select_account consent',
       scope: 'https://www.googleapis.com/auth/business.manage openid email profile',
       include_granted_scopes: 'true',
       state: statePayload,

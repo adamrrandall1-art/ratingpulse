@@ -21,7 +21,7 @@ import {
 } from 'lucide-react';
 import { useRatingPulseStore, isBusinessConnected } from '@/lib/store';
 import { useAuth } from '@/lib/auth-context';
-import { useClerk } from '@clerk/nextjs';
+import { useClerk, useSession } from '@clerk/nextjs';
 import { clearLocalWorkspaceState } from '@/lib/workspace-cleanup';
 import { toast } from 'sonner';
 import BrandLogo from '@/components/BrandLogo';
@@ -37,6 +37,7 @@ export default function Sidebar({
   const { profile, activeBusiness, isDemoMode, pendingReviewsCount } = useRatingPulseStore();
   const { user, signOut: supabaseSignOut } = useAuth();
   const { signOut: clerkSignOut } = useClerk();
+  const { session } = useSession();
   const [billingLoading, setBillingLoading] = useState(false);
 
   const isPro =
@@ -335,6 +336,7 @@ export default function Sidebar({
               if (supabaseSignOut) {
                 await supabaseSignOut().catch(() => {});
               }
+              await session?.reload().catch(() => {});
               await clerkSignOut({ redirectUrl: '/sign-in' });
               toast.success('Signed out successfully');
             } catch (err) {
