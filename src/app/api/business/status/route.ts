@@ -80,14 +80,24 @@ async function resolveBusinessStatus(userId: string) {
   }
 
   const defaultReviewUrl = '';
-  const placeId = prismaBiz?.placeId || profile?.google_place_id || settings?.place_id || '';
+  const placeId = profile?.google_place_id || settings?.place_id || prismaBiz?.placeId || '';
   const hasValidPlaceId = Boolean(placeId && !placeId.startsWith('demo_') && placeId.trim().length > 0);
-  const directReviewUrl = prismaBiz?.googleReviewUrl || prismaBiz?.reviewUrl || profile?.review_url || settings?.google_review_url || (settings as any)?.review_url || '';
+  const directReviewUrl =
+    profile?.review_url ||
+    settings?.google_review_url ||
+    (settings as any)?.review_url ||
+    prismaBiz?.googleReviewUrl ||
+    prismaBiz?.reviewUrl ||
+    '';
   const effectiveReviewUrl = directReviewUrl ? (resolveReviewUrl(directReviewUrl) || directReviewUrl) : '';
   const hasDirectReviewUrl = Boolean(effectiveReviewUrl && effectiveReviewUrl.startsWith('http'));
   const hasPlaceId = hasValidPlaceId || hasDirectReviewUrl;
 
   const isGoogleConnected = Boolean(
+    hasValidPlaceId ||
+    hasDirectReviewUrl ||
+    profile?.google_connected ||
+    settings?.google_connected ||
     profile?.google_access_token ||
     profile?.google_refresh_token ||
     settings?.google_access_token ||
@@ -114,14 +124,14 @@ async function resolveBusinessStatus(userId: string) {
     ? outboundPhone
     : rawPhone;
 
-  const businessName = prismaBiz?.name || profile?.business_name || settings?.business_name || '';
-  const cleanAddress = sanitizeAddress(prismaBiz?.address || profile?.formatted_address);
+  const businessName = profile?.business_name || settings?.business_name || prismaBiz?.name || '';
+  const cleanAddress = sanitizeAddress(profile?.formatted_address || (settings as any)?.formatted_address || prismaBiz?.address);
   const cleanPlaceId = sanitizePlaceId(hasValidPlaceId ? placeId : (prismaBiz?.placeId || ''));
   const cleanReviewUrl = sanitizeReviewUrl(effectiveReviewUrl);
 
-  const rawReviewCount = Number(prismaBiz?.reviewCount || profile?.google_review_count) || 0;
+  const rawReviewCount = Number(profile?.google_review_count ?? (settings as any)?.google_review_count ?? prismaBiz?.reviewCount) || 0;
   const reviewCount = (rawReviewCount === 284 || rawReviewCount === 128 || rawReviewCount === 48) ? 0 : rawReviewCount;
-  const rawRating = Number(prismaBiz?.rating || profile?.google_rating) || 0;
+  const rawRating = Number(profile?.google_rating ?? (settings as any)?.google_rating ?? prismaBiz?.rating) || 0;
   const rating = (reviewCount === 0 || (rawRating === 4.9 && reviewCount === 0)) ? 0 : rawRating;
 
   const negativeAlertEmail = prismaBiz?.negativeAlertEmail || settings?.negative_alert_email || profile?.negative_alert_email || '';
@@ -224,7 +234,7 @@ export async function GET(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
     const clerkAuth = await auth().catch(() => null);
-    const userId = searchParams.get('userId') || searchParams.get('id') || searchParams.get('user_id') || clerkAuth?.userId;
+    const userId = clerkAuth?.userId || searchParams.get('userId') || searchParams.get('id') || searchParams.get('user_id');
 
     if (!userId || userId.startsWith('usr_mock')) {
       return NextResponse.json({
@@ -232,7 +242,7 @@ export async function GET(req: NextRequest) {
         isGoogleConnected: false,
         google_connected: false,
         error: 'User ID required or unauthenticated',
-      }, { status: 400, headers: NO_CACHE_HEADERS });
+      }, { status: 401, headers: NO_CACHE_HEADERS });
     }
 
     const data = await resolveBusinessStatus(userId);
@@ -250,7 +260,7 @@ export async function POST(req: NextRequest) {
   try {
     const body = await req.json().catch(() => ({}));
     const clerkAuth = await auth().catch(() => null);
-    const userId = body.userId || body.user_id || body.id || clerkAuth?.userId;
+    const userId = clerkAuth?.userId || body.userId || body.user_id || body.id;
 
     if (!userId || userId.startsWith('usr_mock')) {
       return NextResponse.json({ success: false, isGoogleConnected: false, error: 'User ID required' }, { status: 400, headers: NO_CACHE_HEADERS });

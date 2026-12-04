@@ -22,6 +22,7 @@ import {
 import { useRatingPulseStore, isBusinessConnected } from '@/lib/store';
 import { useAuth } from '@/lib/auth-context';
 import { useClerk } from '@clerk/nextjs';
+import { clearLocalWorkspaceState } from '@/lib/workspace-cleanup';
 import { toast } from 'sonner';
 import BrandLogo from '@/components/BrandLogo';
 
@@ -330,6 +331,7 @@ export default function Sidebar({
             e.stopPropagation();
             if (onClose) onClose();
             try {
+              clearLocalWorkspaceState();
               if (supabaseSignOut) {
                 await supabaseSignOut().catch(() => {});
               }

@@ -112,6 +112,65 @@ export default function GbpIntegrationCard({
     } catch {}
   }, []);
 
+  // Hydrate GBP settings directly from Supabase on mount (never rely on localStorage as source of truth)
+  useEffect(() => {
+    let cancelled = false;
+    const hydrateFromSupabase = async () => {
+      try {
+        const res = await fetch(`/api/business/status?_t=${Date.now()}`, {
+          cache: 'no-store',
+          headers: { 'Cache-Control': 'no-cache' },
+        });
+        if (!res.ok || cancelled) return;
+        const data = await res.json().catch(() => null);
+        if (!data?.success || cancelled) return;
+
+        const biz = data.business || {};
+        const dbPlaceId = data.placeId || biz.placeId || '';
+        const dbReviewUrl = data.reviewUrl || data.googleReviewUrl || biz.googleReviewUrl || biz.reviewUrl || '';
+        const dbName = data.businessName || biz.name || '';
+        const dbAddress = data.formattedAddress || biz.address || '';
+        const dbRating = typeof data.rating === 'number' ? data.rating : (typeof biz.rating === 'number' ? biz.rating : 0);
+        const dbReviewCount =
+          typeof data.reviewCount === 'number'
+            ? data.reviewCount
+            : typeof biz.reviewCount === 'number'
+            ? biz.reviewCount
+            : 0;
+
+        if (dbPlaceId) setPlaceIdInput(dbPlaceId);
+        if (dbReviewUrl) setGoogleReviewUrl(dbReviewUrl);
+        if (setSettingsState) {
+          setSettingsState((prev: any) => ({
+            ...prev,
+            ...(dbPlaceId ? { placeId: dbPlaceId } : {}),
+            ...(dbReviewUrl ? { googleReviewUrl: dbReviewUrl } : {}),
+          }));
+        }
+        if (dbPlaceId || dbReviewUrl || dbName) {
+          setActiveBusiness({
+            name: dbName,
+            address: dbAddress,
+            placeId: dbPlaceId,
+            googleReviewUrl: dbReviewUrl,
+            reviewUrl: dbReviewUrl,
+            rating: dbRating,
+            reviewCount: dbReviewCount,
+            isGoogleConnected: Boolean(dbPlaceId || dbReviewUrl || data.isGoogleConnected),
+            isConnected: Boolean(dbPlaceId || dbReviewUrl || data.isGoogleConnected),
+          });
+        }
+      } catch {
+        // ignore transient errors
+      }
+    };
+
+    void hydrateFromSupabase();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   useEffect(() => {
     if (settingsState?.googleReviewUrl !== undefined) {
       setGoogleReviewUrl(settingsState.googleReviewUrl);
@@ -281,29 +340,62 @@ export default function GbpIntegrationCard({
   const handleSaveReviewLinks = async () => {
     setIsSavingReviewLinks(true);
     try {
+      const cleanPlace = placeIdInput.trim();
       const effectiveReviewUrl =
         googleReviewUrl.trim() ||
-        (placeIdInput.trim()
-          ? `https://search.google.com/local/writereview?placeid=${encodeURIComponent(placeIdInput.trim())}`
+        (cleanPlace
+          ? `https://search.google.com/local/writereview?placeid=${encodeURIComponent(cleanPlace)}`
           : '');
 
-      if (onSave) {
-        await onSave({ googleReviewUrl: effectiveReviewUrl, placeId: placeIdInput.trim() });
-      } else {
-        const res = await saveAllSettingsAction({
+      // Persist directly to Supabase via authenticated service-role API route and await confirmation
+      const saveRes = await fetch('/api/business/save-place', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          placeId: cleanPlace,
           googleReviewUrl: effectiveReviewUrl,
-          placeId: placeIdInput.trim(),
-          businessId: activeBusiness?.id || initialBusiness?.id,
-        });
-        if (!res || !res.success) {
-          throw new Error((res as any)?.error || 'Failed to save review link settings.');
-        }
+          reviewUrl: effectiveReviewUrl,
+          name: activeBusiness?.name || undefined,
+          formattedAddress: activeBusiness?.address || undefined,
+        }),
+      });
+      const saveData = await saveRes.json().catch(() => ({}));
+      if (!saveRes.ok || !saveData?.success) {
+        throw new Error(saveData?.error || 'Failed to save Google Business Profile settings to Supabase.');
       }
-      if (effectiveReviewUrl && effectiveReviewUrl !== googleReviewUrl) {
-        setGoogleReviewUrl(effectiveReviewUrl);
+
+      const savedBiz = saveData.business || {};
+      const finalUrl = saveData.googleReviewUrl || effectiveReviewUrl;
+      const finalPlaceId = saveData.placeId || cleanPlace;
+
+      if (finalUrl) setGoogleReviewUrl(finalUrl);
+      if (finalPlaceId) setPlaceIdInput(finalPlaceId);
+
+      if (setSettingsState) {
+        setSettingsState((prev: any) => ({
+          ...prev,
+          googleReviewUrl: finalUrl,
+          placeId: finalPlaceId,
+        }));
       }
-      toast.success('Direct Google Review Link saved successfully!', {
-        description: 'Customer review invites and routing will now direct straight to this URL.',
+
+      setActiveBusiness({
+        ...(savedBiz.name ? { name: savedBiz.name } : {}),
+        ...(savedBiz.address ? { address: savedBiz.address } : {}),
+        ...(typeof savedBiz.rating === 'number' ? { rating: savedBiz.rating } : {}),
+        ...(typeof savedBiz.reviewCount === 'number' ? { reviewCount: savedBiz.reviewCount } : {}),
+        placeId: finalPlaceId,
+        googleReviewUrl: finalUrl,
+        reviewUrl: finalUrl,
+        isGoogleConnected: true,
+        isConnected: true,
+      });
+
+      if (onSave) {
+        await onSave({ googleReviewUrl: finalUrl, placeId: finalPlaceId });
+      }
+      toast.success('Google Business Profile settings saved!', {
+        description: 'Your Place ID and direct Google review link are permanently saved to your account.',
       });
     } catch (err: any) {
       toast.error('Failed to save review link', {

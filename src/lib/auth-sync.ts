@@ -45,48 +45,72 @@ export async function getOrCreateUserSession() {
     }).catch(() => null);
   }
 
-  // 2. If no profile exists for this Clerk user, explicitly upsert a clean row in Supabase profiles
+  // 2. If no profile exists for this Clerk user, insert with ignoreDuplicates: true (ON CONFLICT DO NOTHING)
+  // so signing back in can NEVER overwrite existing GBP settings, Place ID, or Stripe fields.
   if (!profile) {
     console.log(`[AUTH-SYNC] Provisioning new isolated profile for Clerk User: ${clerkUserId}`);
 
     if (supabaseAdmin) {
       try {
-        const savedProfile = await safeUpsertProfile(supabaseAdmin, {
-          clerkUserId,
-          email,
-          fullName,
-          businessName: '',
-          businessCategory: 'Local Business',
-        });
+        const nowIso = new Date().toISOString();
+        const newProfilePayload = {
+          id: randomUUID(),
+          clerk_user_id: clerkUserId,
+          email: email || null,
+          notification_email: email || null,
+          full_name: fullName,
+          business_name: '',
+          business_category: 'Local Business',
+          plan_status: 'none',
+          trial_ends_at: null,
+          created_at: nowIso,
+          updated_at: nowIso,
+        };
 
-        if (savedProfile) {
-          profile = {
-            ...savedProfile,
-            clerkUserId: savedProfile.clerk_user_id || savedProfile.clerkUserId || clerkUserId,
-            email: savedProfile.email || savedProfile.notification_email || email,
-            fullName: savedProfile.full_name || savedProfile.fullName || fullName,
-          };
-          console.log(`[AUTH-SYNC] Successfully persisted new profile in Supabase:`, profile.id);
-        }
-      } catch (err) {
-        console.error('[auth-sync] Exception during profile upsert in Supabase:', err);
-      }
-    }
+        const { error: insertErr } = await supabaseAdmin
+          .from('profiles')
+          .upsert(newProfilePayload, { onConflict: 'clerk_user_id', ignoreDuplicates: true });
 
-    // If still not created (e.g. offline dev without Supabase), fall back to db.profile.create
-    if (!profile) {
-      try {
-        profile = await db.profile.create({
-          data: {
-            clerkUserId: clerkUserId,
-            email: email,
-            fullName: fullName,
+        if (insertErr) {
+          console.warn('[auth-sync] profiles ignoreDuplicates upsert warning:', insertErr.message);
+          // Fallback to safeUpsertProfile only if column schema differed
+          const savedProfile = await safeUpsertProfile(supabaseAdmin, {
+            clerkUserId,
+            email,
+            fullName,
             businessName: '',
             businessCategory: 'Local Business',
-          },
-        });
+          });
+          if (savedProfile) {
+            profile = {
+              ...savedProfile,
+              clerkUserId: savedProfile.clerk_user_id || savedProfile.clerkUserId || clerkUserId,
+              email: savedProfile.email || savedProfile.notification_email || email,
+              fullName: savedProfile.full_name || savedProfile.fullName || fullName,
+            };
+          }
+        }
+
+        // Re-read authoritative row from Supabase (preserves existing row on conflict)
+        if (!profile) {
+          const { data: persistedProfile } = await supabaseAdmin
+            .from('profiles')
+            .select('*')
+            .eq('clerk_user_id', clerkUserId)
+            .maybeSingle();
+
+          if (persistedProfile) {
+            profile = {
+              ...persistedProfile,
+              clerkUserId: persistedProfile.clerk_user_id || persistedProfile.clerkUserId || clerkUserId,
+              email: persistedProfile.email || persistedProfile.notification_email || email,
+              fullName: persistedProfile.full_name || persistedProfile.fullName || fullName,
+            };
+            console.log(`[AUTH-SYNC] Loaded persisted profile in Supabase:`, profile.id);
+          }
+        }
       } catch (err) {
-        console.error('[auth-sync] db.profile.create failed:', err);
+        console.error('[auth-sync] Exception during profile insert in Supabase:', err);
       }
     }
   }
@@ -164,14 +188,13 @@ export async function getOrCreateUserSession() {
 
     if (supabaseAdmin) {
       try {
-        const { data: createdSettings, error: settingsInsertError } = await supabaseAdmin
+        // ON CONFLICT (user_id) DO NOTHING so re-login NEVER overwrites existing GBP settings
+        const { error: settingsInsertError } = await supabaseAdmin
           .from('business_settings')
-          .upsert(settingsPayload, { onConflict: 'user_id' })
-          .select()
-          .maybeSingle();
+          .upsert(settingsPayload, { onConflict: 'user_id', ignoreDuplicates: true });
 
         if (settingsInsertError) {
-          console.error('[auth-sync] business_settings upsert failed:', settingsInsertError);
+          console.error('[auth-sync] business_settings ignoreDuplicates upsert failed:', settingsInsertError);
           // If schema mismatch error (e.g. column does not exist), retry with minimal base columns
           if (settingsInsertError.code === '42703' || settingsInsertError.message?.includes('column')) {
             const minPayload = {
@@ -182,20 +205,25 @@ export async function getOrCreateUserSession() {
               google_review_url: '',
               place_id: '',
             };
-            const { data: retrySettings, error: retryError } = await supabaseAdmin
+            const { error: retryError } = await supabaseAdmin
               .from('business_settings')
-              .upsert(minPayload, { onConflict: 'user_id' })
-              .select()
-              .maybeSingle();
+              .upsert(minPayload, { onConflict: 'user_id', ignoreDuplicates: true });
             if (retryError) {
               console.error('[auth-sync] business_settings retry upsert failed:', retryError);
-            } else if (retrySettings) {
-              settings = retrySettings;
             }
           }
-        } else if (createdSettings) {
-          settings = createdSettings;
-          console.log(`[AUTH-SYNC] Successfully persisted default business_settings in Supabase:`, settings.id);
+        }
+
+        // Re-select authoritative business_settings row from Supabase
+        const { data: persistedSettings } = await supabaseAdmin
+          .from('business_settings')
+          .select('*')
+          .eq('user_id', profile.id)
+          .maybeSingle();
+
+        if (persistedSettings) {
+          settings = persistedSettings;
+          console.log(`[AUTH-SYNC] Loaded persisted business_settings in Supabase:`, settings.id);
         }
       } catch (err) {
         console.error('[auth-sync] Exception during business_settings insert in Supabase:', err);

@@ -20,6 +20,7 @@ import { useAuth } from '@/lib/auth-context';
 import { useUser, useClerk } from '@clerk/nextjs';
 import { trackRedditEvent } from '@/lib/reddit-pixel';
 import { getStoredUtmParams, clearStoredUtmParams } from '@/lib/utm';
+import { clearLocalWorkspaceState } from '@/lib/workspace-cleanup';
 import { toast } from 'sonner';
 
 interface DashboardClientLayoutProps {
@@ -334,6 +335,7 @@ export default function DashboardClientLayout({
   const handleSignOut = async () => {
     setProfileDropdownOpen(false);
     try {
+      clearLocalWorkspaceState();
       if (signOut) {
         await signOut().catch(() => {});
       }
@@ -361,8 +363,15 @@ export default function DashboardClientLayout({
   const isSettingsActive = pathname === '/dashboard/settings';
   const isDashboardActive = pathname === '/dashboard';
 
-  // Never render dashboard content once Clerk confirms the user is signed out
-  if (clerkLoaded && !isSignedIn) {
+  // Never render fallback/cached dashboard content before Clerk verifies an active session
+  if (!clerkLoaded) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center">
+        <div className="w-7 h-7 border-2 border-blue-600 border-t-transparent rounded-full animate-spin" />
+      </div>
+    );
+  }
+  if (!isSignedIn) {
     return null;
   }
 

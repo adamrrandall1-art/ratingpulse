@@ -866,23 +866,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const searchParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
   const isOauthSuccessInUrl = searchParams?.get('oauth') === 'success' || searchParams?.get('connected') === 'true';
   const urlUserId = searchParams?.get('userId');
-  const activeUserId = clerkUser?.id || supabaseUser?.id || urlUserId || zustandStore.profile?.id;
+  // Never fall back to stale localStorage profile.id when unauthenticated
+  const activeUserId = clerkUser?.id || supabaseUser?.id || urlUserId || null;
 
   // Sync Supabase live profile & settings when authenticated
   useEffect(() => {
     if (!clerkLoaded && !urlUserId) return;
     if (!activeUserId || activeUserId.startsWith('usr_mock')) {
-      fetch(`/api/business/current?_t=${Date.now()}`)
-        .then((r) => r.json())
-        .then((d) => {
-          if (d?.success && d?.business) {
-            zustandStore.setLiveBusiness(d.business);
-          }
-        })
-        .catch(() => {})
-        .finally(() => {
-          zustandStore.setIsLoaded(true);
-        });
+      zustandStore.setIsLoaded(true);
       return;
     }
 
@@ -891,7 +882,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     async function loadUserData() {
       try {
         // Fetch via service-role /api/business/status endpoint with cache-busting
-        const res = await fetch(`/api/business/status?userId=${encodeURIComponent(activeUserId)}&_t=${Date.now()}`, {
+        const res = await fetch(`/api/business/status?userId=${encodeURIComponent(activeUserId!)}&_t=${Date.now()}`, {
           cache: 'no-store',
           headers: { 'Cache-Control': 'no-cache' },
         });
@@ -901,11 +892,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
           if (json.success) {
             const prof = (json.profile || {}) as Profile;
+            const cleanProfAddr = sanitizeAddress(json.formattedAddress || prof.formatted_address);
+            const cleanProfPlaceId = sanitizePlaceId(json.placeId || prof.google_place_id);
+            const cleanProfRevUrl = sanitizeReviewUrl(json.reviewUrl || prof.review_url);
             const isGoogleConnected = Boolean(
               isOauthSuccessInUrl ||
+              cleanProfPlaceId ||
+              (cleanProfRevUrl && cleanProfRevUrl.startsWith('http')) ||
+              json.isGoogleConnected ||
+              prof.google_connected ||
               prof.google_access_token ||
-              prof.google_refresh_token ||
-              (json.isGoogleConnected && (prof.google_account_id || prof.google_access_token || prof.google_refresh_token))
+              prof.google_refresh_token
             );
             const isPlaceholderPhone = (p?: string | null) => {
               if (!p) return true;
@@ -923,10 +920,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             const rawProfCount = Number(json.reviewCount ?? prof.google_review_count) || 0;
             const cleanProfCount = (rawProfCount === 284 || rawProfCount === 128 || rawProfCount === 48) ? 0 : rawProfCount;
             const cleanProfRating = (cleanProfCount === 0 || (rawProfRating === 4.9 && cleanProfCount === 0)) ? 0 : rawProfRating;
-
-            const cleanProfAddr = sanitizeAddress(json.formattedAddress || prof.formatted_address);
-            const cleanProfPlaceId = sanitizePlaceId(json.placeId || prof.google_place_id);
-            const cleanProfRevUrl = sanitizeReviewUrl(json.reviewUrl || prof.review_url);
 
             const mergedProfile: Profile = {
               ...zustandStore.profile,
@@ -997,9 +990,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         // Fetch live reviews, invites, and feedback via internal server API routes instead of direct Supabase queries with raw Clerk IDs
         try {
           const [revsRes, invitesRes, feedbackRes] = await Promise.all([
-            fetch(`/api/reviews?userId=${encodeURIComponent(activeUserId)}&_t=${Date.now()}`),
-            fetch(`/api/invites?userId=${encodeURIComponent(activeUserId)}&_t=${Date.now()}`),
-            fetch(`/api/feedback?userId=${encodeURIComponent(activeUserId)}&_t=${Date.now()}`).catch(() => null),
+            fetch(`/api/reviews?userId=${encodeURIComponent(activeUserId!)}&_t=${Date.now()}`, { cache: 'no-store' }),
+            fetch(`/api/invites?userId=${encodeURIComponent(activeUserId!)}&_t=${Date.now()}`, { cache: 'no-store' }),
+            fetch(`/api/feedback?userId=${encodeURIComponent(activeUserId!)}&_t=${Date.now()}`, { cache: 'no-store' }).catch(() => null),
           ]);
 
           if (isMounted && revsRes.ok) {

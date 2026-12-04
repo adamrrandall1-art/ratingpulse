@@ -30,7 +30,14 @@ export async function handleSavePlace(req: NextRequest) {
   try {
     const body = await req.json().catch(() => ({}));
     const clerkAuth = await auth().catch(() => null);
-    const userId = clerkAuth?.userId || body.userId || body.user_id || body.activeBusinessId;
+    const userId = clerkAuth?.userId;
+
+    if (!userId) {
+      return NextResponse.json(
+        { success: false, error: 'Unauthorized. Please sign in to save your Google Business Profile.' },
+        { status: 401 }
+      );
+    }
 
     console.log("[SETUP_SAVE] Incoming payload:", body);
     console.log("[SETUP_SAVE] Authenticated User ID:", userId);
@@ -190,15 +197,32 @@ export async function handleSavePlace(req: NextRequest) {
       }
 
       if (profile?.id) {
-        await supabase.from('profiles').update(profileUpdates).eq('id', profile.id);
+        const { error: profUpdateErr } = await supabase
+          .from('profiles')
+          .update(profileUpdates)
+          .eq('id', profile.id);
+        if (profUpdateErr) {
+          console.error('[SETUP_SAVE] profiles update error:', profUpdateErr.message);
+          return NextResponse.json(
+            { success: false, error: `Failed to save profile to database: ${profUpdateErr.message}` },
+            { status: 500 }
+          );
+        }
       } else {
-        await supabase.from('profiles').upsert({
+        const { error: profInsertErr } = await supabase.from('profiles').upsert({
           id: profileId,
           clerk_user_id: userId,
           plan_status: 'none',
           trial_ends_at: null,
           ...profileUpdates,
         }, { onConflict: 'clerk_user_id' });
+        if (profInsertErr) {
+          console.error('[SETUP_SAVE] profiles upsert error:', profInsertErr.message);
+          return NextResponse.json(
+            { success: false, error: `Failed to create profile in database: ${profInsertErr.message}` },
+            { status: 500 }
+          );
+        }
       }
 
       const settingsUpdates: Record<string, unknown> = {
@@ -225,20 +249,26 @@ export async function handleSavePlace(req: NextRequest) {
         settingsUpdates.google_review_count = resolvedReviewCount;
       }
 
-      try {
-        const { error: settErr } = await supabase.from('business_settings').upsert(settingsUpdates, { onConflict: 'user_id' });
-        if (settErr) {
-          // Retry with core columns if optional columns don't exist in business_settings
-          await supabase.from('business_settings').upsert({
-            user_id: profileId,
-            ...(businessName ? { business_name: businessName } : {}),
-            ...(placeId ? { place_id: placeId } : {}),
-            ...(googleReviewUrl ? { google_review_url: googleReviewUrl } : {}),
-            updated_at: new Date().toISOString(),
-          }, { onConflict: 'user_id' });
+      const { error: settErr } = await supabase
+        .from('business_settings')
+        .upsert(settingsUpdates, { onConflict: 'user_id' });
+      if (settErr) {
+        console.warn('[SETUP_SAVE] business_settings full upsert fallback:', settErr.message);
+        // Retry with guaranteed core columns if optional columns don't exist in business_settings
+        const { error: coreSettErr } = await supabase.from('business_settings').upsert({
+          user_id: profileId,
+          ...(businessName ? { business_name: businessName } : {}),
+          ...(placeId ? { place_id: placeId } : {}),
+          ...(googleReviewUrl ? { google_review_url: googleReviewUrl } : {}),
+          updated_at: new Date().toISOString(),
+        }, { onConflict: 'user_id' });
+        if (coreSettErr) {
+          console.error('[SETUP_SAVE] business_settings core upsert error:', coreSettErr.message);
+          return NextResponse.json(
+            { success: false, error: `Failed to save business settings: ${coreSettErr.message}` },
+            { status: 500 }
+          );
         }
-      } catch (settErr) {
-        console.warn('[SETUP_SAVE] upsert business_settings warning:', settErr);
       }
 
       businessRecord = {

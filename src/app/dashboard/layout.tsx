@@ -28,67 +28,49 @@ export default async function DashboardLayout({
     redirect('/sign-in');
   }
 
-  const { clerkUserId, profile } = session;
+  const { clerkUserId, profile, settings } = session;
 
-  let business = null;
+  let business: any = null;
 
   if (clerkUserId) {
-    const businesses = await db.business.findMany({
-      where: {
-        OR: [
-          { clerkUserId: clerkUserId },
-          { userId: profile?.id || clerkUserId },
-          { userId: clerkUserId },
-          { id: profile?.id || clerkUserId },
-          { id: clerkUserId },
-        ],
-      },
-      orderBy: { updatedAt: 'desc' },
-    });
-
-    const activeBusiness = businesses.find(b => b.negativeAlertPhone || b.aiTone || b.negativeAlertEmail) || businesses[0];
-
-    if (activeBusiness) {
-      business = activeBusiness;
-    } else {
-      // Check active business cookie fallback before creating, ensuring ownership
-      const cookieStore = await cookies().catch(() => null);
-      const activeId =
-        cookieStore?.get('activeBusinessId')?.value ||
-        cookieStore?.get('rp_active_business_id')?.value;
-      if (activeId) {
-        const cookieBiz = await db.business.findFirst({
-          where: { id: activeId },
-          orderBy: { updatedAt: 'desc' },
-        });
-        if (cookieBiz && (cookieBiz.userId === clerkUserId || cookieBiz.clerkUserId === clerkUserId || (profile?.id && cookieBiz.userId === profile.id))) {
-          business = cookieBiz;
-        }
-      }
-
-      if (!business) {
-        // Only create if NO record exists at all for a brand new user
-        business = await db.business.create({
-          data: {
-            id: clerkUserId,
-            userId: profile?.id || clerkUserId,
-            clerkUserId: clerkUserId,
-            name: profile?.business_name || '',
-            isGoogleConnected: false,
-          },
-        });
-      }
-    }
-  }
-
-  if (!business && clerkUserId) {
     business = await getInitialServerBusiness(clerkUserId);
   }
 
-  console.log("[DASHBOARD_LOAD] Loaded business for user:", business?.id, business?.name);
+  // Always prefer authoritative Supabase profile & business_settings GBP fields on initial server hydration
+  const authoritativePlaceId = profile?.google_place_id || settings?.place_id || business?.placeId || '';
+  const authoritativeReviewUrl = profile?.review_url || settings?.google_review_url || business?.googleReviewUrl || business?.reviewUrl || '';
+  const authoritativeName = profile?.business_name || settings?.business_name || business?.name || '';
+  const authoritativeAddress = profile?.formatted_address || settings?.formatted_address || business?.address || '';
+  const authoritativeRating = Number(profile?.google_rating ?? settings?.google_rating ?? business?.rating) || 0;
+  const authoritativeReviewCount = Number(profile?.google_review_count ?? settings?.google_review_count ?? business?.reviewCount) || 0;
+  const isGoogleConnected = Boolean(
+    authoritativePlaceId ||
+    (authoritativeReviewUrl && authoritativeReviewUrl.startsWith('http')) ||
+    profile?.google_connected ||
+    business?.isGoogleConnected
+  );
+
+  const hydratedBusiness = {
+    ...(business || {}),
+    id: business?.id || profile?.id || clerkUserId,
+    userId: profile?.id || clerkUserId,
+    clerkUserId,
+    name: authoritativeName,
+    address: authoritativeAddress,
+    placeId: authoritativePlaceId,
+    googleReviewUrl: authoritativeReviewUrl,
+    reviewUrl: authoritativeReviewUrl,
+    rating: authoritativeRating,
+    reviewCount: authoritativeReviewCount,
+    isGoogleConnected,
+    google_connected: isGoogleConnected,
+    isConnected: isGoogleConnected,
+  };
+
+  console.log("[DASHBOARD_LOAD] Loaded business for user:", hydratedBusiness?.id, hydratedBusiness?.name);
 
   return (
-    <DashboardClientLayout initialBusiness={business ? JSON.parse(JSON.stringify(business)) : null}>
+    <DashboardClientLayout initialBusiness={JSON.parse(JSON.stringify(hydratedBusiness))}>
       {children}
     </DashboardClientLayout>
   );
