@@ -21,10 +21,11 @@ export const metadata = {
   description: 'RatingPulse Terms of Service — subscription terms, acceptable use, A2P SMS disclosures, HIPAA disclaimers, and user obligations.',
 };
 
-const EFFECTIVE_DATE = 'October 2026';
+const EFFECTIVE_DATE = 'December 2026';
 const COMPANY = 'RatingPulse.co';
 const OPERATOR = 'Adam Randall';
-const CONTACT_EMAIL = 'legal@ratingpulse.co';
+const CONTACT_EMAIL = 'support@ratingpulse.co';
+const LEGAL_EMAIL = 'legal@ratingpulse.co';
 const BILLING_EMAIL = 'billing@ratingpulse.co';
 const SUPPORT_EMAIL = 'support@ratingpulse.co';
 
@@ -56,16 +57,16 @@ export default function TermsPage() {
 
           <div className="flex items-center gap-3">
             <Link
-              href="/login"
+              href="/sign-in"
               className="text-xs font-semibold text-slate-700 hover:text-indigo-600 px-3 py-1.5 rounded-lg hover:bg-slate-100 transition-colors"
             >
               Sign In
             </Link>
             <Link
-              href="/signup"
+              href="/sign-up"
               className="text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white px-3.5 py-1.5 rounded-lg shadow-sm transition-all"
             >
-              Start Free Trial
+              Create Free Account
             </Link>
           </div>
         </div>
@@ -180,20 +181,20 @@ export default function TermsPage() {
             </h2>
             <div className="space-y-3 text-sm text-slate-600 leading-relaxed">
               <div>
-                <h3 className="font-semibold text-slate-900 text-sm mb-1">14-Day Free Trial</h3>
-                <p>New accounts receive a full-featured 14-day free trial ($0 due today, cancel anytime in 1 click). At the end of the trial period, an active subscription is required to continue sending SMS invites and syncing reviews.</p>
+                <h3 className="font-semibold text-slate-900 text-sm mb-1">Free Account Preview &amp; 14-Day Free Trial</h3>
+                <p>You may create a free account with no credit card required to explore the RatingPulse dashboard in Preview Mode. To activate live SMS/email review invitations and full automation, you may start a 14-day free trial (<strong className="text-slate-900">$0 due today; valid credit card required via Stripe</strong>).</p>
               </div>
               <div>
-                <h3 className="font-semibold text-slate-900 text-sm mb-1">Subscription Plans</h3>
-                <p>The Growth Plan is billed at $49/month (monthly) or $39/month billed annually ($468/year). Pricing is subject to change with 30 days prior written notice to active subscribers.</p>
+                <h3 className="font-semibold text-slate-900 text-sm mb-1">Auto-Renewal at $49/Month</h3>
+                <p>Unless you cancel before your 14-day free trial expires, your subscription will automatically convert to the Growth Plan and bill <strong className="text-slate-900">$49/month</strong> on a recurring monthly basis. Pricing is subject to change with 30 days prior written notice to active subscribers.</p>
               </div>
               <div>
-                <h3 className="font-semibold text-slate-900 text-sm mb-1">Payment Processing &amp; Renewal</h3>
-                <p>Subscriptions renew automatically at the end of each billing cycle unless cancelled prior to the renewal date. Payments are securely processed via Stripe. You authorize RatingPulse to charge your card on file for each renewal.</p>
+                <h3 className="font-semibold text-slate-900 text-sm mb-1">Payment Processing &amp; Billing Authorization</h3>
+                <p>Subscriptions renew automatically at the end of each monthly billing cycle unless canceled prior to the renewal date. Payments are securely processed via Stripe. You authorize RatingPulse to charge your payment method on file for each renewal.</p>
               </div>
               <div>
-                <h3 className="font-semibold text-slate-900 text-sm mb-1">Cancellation &amp; 30-Day Money-Back Guarantee</h3>
-                <p>You may cancel your subscription at any time from your account settings or by emailing <a href={`mailto:${BILLING_EMAIL}`} className="text-indigo-600 underline font-semibold">{BILLING_EMAIL}</a>. We offer a no-questions-asked 30-day money-back guarantee on your first paid billing period.</p>
+                <h3 className="font-semibold text-slate-900 text-sm mb-1">1-Click Cancellation &amp; 30-Day Money-Back Guarantee</h3>
+                <p>You may cancel your trial or active subscription at any time in 1 click from your dashboard billing portal or by emailing <a href={`mailto:${SUPPORT_EMAIL}`} className="text-indigo-600 underline font-semibold">{SUPPORT_EMAIL}</a>. We offer a no-questions-asked 30-day money-back guarantee on your first paid billing period.</p>
               </div>
             </div>
           </section>
@@ -207,10 +208,10 @@ export default function TermsPage() {
             <p className="text-sm text-slate-600">You agree not to misuse the Service or assist others in doing so. You expressly agree not to:</p>
             <ul className="space-y-2 text-sm text-slate-700">
               {[
-                'Send unsolicited SMS messages (spam) or contact numbers without documented prior consent',
-                'Incentivize, coerce, or purchase fake Google reviews in violation of Google\'s review guidelines',
+                'Send unsolicited SMS messages (spam) or contact numbers without documented prior express consent',
+                'Solicit incentivized, coerced, fake, or gated reviews — including blocking, filtering, or discouraging unhappy customers from leaving a public Google review — in violation of Google Business Profile review policies',
                 'Upload scraped or purchased phone number marketing lists',
-                'Bypass quiet hours rules or attempt to deliver messages outside local legal hours (8am - 9pm)',
+                'Bypass quiet hours rules or attempt to deliver messages outside local legal hours (8:00 AM – 9:00 PM local time)',
                 'Transmit defamatory, harassing, infringing, or unlawful content',
                 'Reverse-engineer, decompile, or attempt to extract source code from the Service',
               ].map((item, i) => (
@@ -258,11 +259,11 @@ export default function TermsPage() {
                 <span>Important Healthcare Provider Notice</span>
               </div>
               <p className="text-xs sm:text-sm text-amber-950 leading-relaxed font-medium">
-                RatingPulse is not a Business Associate under the Health Insurance Portability and Accountability Act (HIPAA). RatingPulse does not enter into Business Associate Agreements (BAAs), nor is the Service designed, intended, or certified to store, transmit, or process Protected Health Information (PHI). Users in healthcare, medical, dental, or allied practices agree not to upload, transmit, or request reviews containing PHI or patient-identifiable clinical details.
+                RatingPulse is not a Business Associate under the Health Insurance Portability and Accountability Act (HIPAA). RatingPulse does not enter into Business Associate Agreements (BAAs), nor is the Service designed, intended, or certified to store, transmit, or process Protected Health Information (PHI). Users in healthcare, medical, dental, medspa, or allied practices agree not to upload, transmit, or request reviews containing PHI or patient-identifiable clinical details.
               </p>
             </div>
             <p className="text-sm text-slate-600 leading-relaxed">
-              Medical and dental practices must ensure that review invitations and AI-generated replies remain strictly generic and administrative, omitting patient treatment records, medical diagnoses, or confidential health histories.
+              Healthcare, medical, dental, and medspa practices must ensure that review invitations and AI-generated replies remain strictly generic and administrative, omitting patient treatment records, medical diagnoses, aesthetic procedures, or confidential health histories.
             </p>
           </section>
 
@@ -295,9 +296,9 @@ export default function TermsPage() {
               These Terms shall be governed by the laws of the State of New York and the United States, without regard to conflict of law principles. Any legal notices or inquiries regarding these Terms should be directed to:
             </p>
             <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs sm:text-sm text-slate-700 space-y-1">
-              <div><strong className="text-slate-900">Legal Contact:</strong> <a href={`mailto:${CONTACT_EMAIL}`} className="text-indigo-600 hover:underline">{CONTACT_EMAIL}</a></div>
+              <div><strong className="text-slate-900">Primary Support &amp; Inquiries:</strong> <a href={`mailto:${CONTACT_EMAIL}`} className="text-indigo-600 hover:underline font-semibold">{CONTACT_EMAIL}</a></div>
+              <div><strong className="text-slate-900">Legal Notices:</strong> <a href={`mailto:${LEGAL_EMAIL}`} className="text-indigo-600 hover:underline">{LEGAL_EMAIL}</a></div>
               <div><strong className="text-slate-900">Billing &amp; Refunds:</strong> <a href={`mailto:${BILLING_EMAIL}`} className="text-indigo-600 hover:underline">{BILLING_EMAIL}</a></div>
-              <div><strong className="text-slate-900">Customer Support:</strong> <a href={`mailto:${SUPPORT_EMAIL}`} className="text-indigo-600 hover:underline">{SUPPORT_EMAIL}</a></div>
             </div>
           </section>
 

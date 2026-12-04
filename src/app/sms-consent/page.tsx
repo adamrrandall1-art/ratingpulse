@@ -12,13 +12,14 @@ import {
   AlertCircle,
   FileText,
   Building2,
-  Sparkles
+  Sparkles,
+  Clock
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { toast } from 'sonner';
 import Logo from '@/components/ui/Logo';
 
-const EFFECTIVE_DATE = 'October 2026';
+const EFFECTIVE_DATE = 'December 2026';
 const COMPANY = 'RatingPulse.co';
 const OPERATOR = 'Adam Randall';
 
@@ -101,16 +102,16 @@ export default function SmsConsentPage() {
 
           <div className="flex items-center gap-3">
             <Link
-              href="/login"
+              href="/sign-in"
               className="text-xs font-semibold text-slate-700 hover:text-indigo-600 px-3 py-1.5 rounded-lg hover:bg-slate-100 transition-colors"
             >
               Sign In
             </Link>
             <Link
-              href="/signup"
+              href="/sign-up"
               className="text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white px-3.5 py-1.5 rounded-lg shadow-sm transition-all"
             >
-              Start Free Trial
+              Create Free Account
             </Link>
           </div>
         </div>
@@ -141,6 +142,26 @@ export default function SmsConsentPage() {
 
         {/* Centered White Card Container */}
         <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 sm:p-10 space-y-10">
+
+          {/* Mandatory A2P 10DLC Non-Sharing & Privacy Guarantee */}
+          <section className="p-6 rounded-xl bg-blue-50/70 border border-blue-200">
+            <div className="flex items-start gap-3 sm:gap-4">
+              <div className="w-10 h-10 rounded-xl bg-blue-100 border border-blue-300 flex items-center justify-center shrink-0 text-blue-700">
+                <Lock className="w-5 h-5" />
+              </div>
+              <div className="space-y-2.5 flex-1">
+                <h2 className="text-base sm:text-lg font-bold text-slate-900">
+                  Mobile Number &amp; SMS Opt-In Privacy Guarantee (A2P 10DLC)
+                </h2>
+                <div className="p-4 rounded-lg bg-white border border-blue-200 text-xs sm:text-sm font-semibold text-blue-950 leading-relaxed shadow-2xs">
+                  No mobile information will be shared with third parties or affiliates for marketing or promotional purposes. SMS opt-in data, consent records, and phone numbers are never sold, rented, or shared with third parties or affiliates.
+                </div>
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  Recipient mobile numbers are used exclusively to transmit transactional service feedback and review invitations on behalf of the subscribing business, and to maintain permanent STOP opt-out suppression lists.
+                </p>
+              </div>
+            </div>
+          </section>
 
           {/* Two-Column Demo Opt-In and Policies */}
           <div className="grid md:grid-cols-12 gap-8 items-start">
@@ -301,13 +322,24 @@ export default function SmsConsentPage() {
 
               <div className="bg-slate-50 border border-slate-200 rounded-2xl p-5 space-y-2">
                 <h3 className="text-xs sm:text-sm font-bold text-slate-900 flex items-center gap-2">
+                  <Clock className="w-4 h-4 text-blue-600" />
+                  <span>TCPA Quiet Hours Compliance (8 AM – 9 PM)</span>
+                </h3>
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  In accordance with federal TCPA and state telemarketing regulations, SMS review invitations are strictly limited to compliant daytime hours (<strong className="text-slate-900">8:00 AM – 9:00 PM</strong> in the recipient&apos;s local time zone).
+                </p>
+              </div>
+
+              <div className="bg-slate-50 border border-slate-200 rounded-2xl p-5 space-y-2">
+                <h3 className="text-xs sm:text-sm font-bold text-slate-900 flex items-center gap-2">
                   <HelpCircle className="w-4 h-4 text-indigo-600" />
-                  <span>Program Terms &amp; Assistance</span>
+                  <span>Program Terms &amp; Carrier Disclosures</span>
                 </h3>
                 <ul className="text-xs text-slate-600 space-y-1.5 list-disc list-inside">
-                  <li><strong className="text-slate-800">Frequency:</strong> 1 invitation per transaction.</li>
-                  <li><strong className="text-slate-800">Rates:</strong> Message &amp; data rates may apply.</li>
-                  <li><strong className="text-slate-800">Support:</strong> Reply <strong className="text-slate-800">HELP</strong> or contact <a href="mailto:support@ratingpulse.co" className="text-indigo-600 underline">support@ratingpulse.co</a>.</li>
+                  <li><strong className="text-slate-800">Frequency:</strong> Message frequency varies (typically 1 invitation per completed service).</li>
+                  <li><strong className="text-slate-800">Rates:</strong> Message and data rates may apply.</li>
+                  <li><strong className="text-slate-800">Opt-Out:</strong> Reply <strong className="text-slate-800">STOP</strong> at any time to opt out immediately.</li>
+                  <li><strong className="text-slate-800">Support:</strong> Reply <strong className="text-slate-800">HELP</strong> or email <a href="mailto:support@ratingpulse.co" className="text-indigo-600 underline font-semibold">support@ratingpulse.co</a>.</li>
                 </ul>
               </div>
             </div>

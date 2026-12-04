@@ -10,20 +10,21 @@ import {
   Mail,
   ShieldCheck,
   Server,
-  UserCheck
+  UserCheck,
+  ExternalLink
 } from 'lucide-react';
 import Logo from '@/components/ui/Logo';
 
 export const metadata = {
   title: 'Privacy Policy | RatingPulse.co',
-  description: 'RatingPulse Privacy Policy — how we collect, use, and protect your data, including strict SMS consent and mobile number handling.',
+  description: 'RatingPulse Privacy Policy — how we collect, use, and protect your data, including Google API Limited Use compliance and strict SMS consent handling.',
 };
 
-const EFFECTIVE_DATE = 'October 2026';
+const EFFECTIVE_DATE = 'December 2026';
 const COMPANY = 'RatingPulse.co';
 const OPERATOR = 'Adam Randall';
-const CONTACT_EMAIL = 'privacy@ratingpulse.co';
-const SUPPORT_EMAIL = 'support@ratingpulse.co';
+const CONTACT_EMAIL = 'support@ratingpulse.co';
+const PRIVACY_EMAIL = 'privacy@ratingpulse.co';
 
 export default function PrivacyPage() {
   return (
@@ -53,16 +54,16 @@ export default function PrivacyPage() {
 
           <div className="flex items-center gap-3">
             <Link
-              href="/login"
+              href="/sign-in"
               className="text-xs font-semibold text-slate-700 hover:text-indigo-600 px-3 py-1.5 rounded-lg hover:bg-slate-100 transition-colors"
             >
               Sign In
             </Link>
             <Link
-              href="/signup"
+              href="/sign-up"
               className="text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white px-3.5 py-1.5 rounded-lg shadow-sm transition-all"
             >
-              Start Free Trial
+              Create Free Account
             </Link>
           </div>
         </div>
@@ -124,6 +125,47 @@ export default function PrivacyPage() {
                   <li className="flex items-start gap-2">
                     <CheckCircle2 className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
                     <span>Recipients can revoke consent at any time by replying <strong className="text-slate-900 font-bold">STOP</strong> to any SMS message.</span>
+                  </li>
+                </ul>
+              </div>
+            </div>
+          </section>
+
+          {/* MANDATORY GOOGLE API LIMITED USE DISCLOSURE */}
+          <section className="p-6 rounded-xl bg-indigo-50/70 border border-indigo-200">
+            <div className="flex items-start gap-3 sm:gap-4">
+              <div className="w-10 h-10 rounded-xl bg-indigo-100 border border-indigo-300 flex items-center justify-center shrink-0 text-indigo-700">
+                <ShieldCheck className="w-5 h-5" />
+              </div>
+              <div className="space-y-3 flex-1">
+                <h2 className="text-base sm:text-lg font-bold text-slate-900">
+                  Google API Services User Data Policy — Limited Use Disclosure
+                </h2>
+                <div className="p-4 rounded-lg bg-white border border-indigo-200 text-xs sm:text-sm font-semibold text-indigo-950 leading-relaxed shadow-2xs">
+                  RatingPulse&apos;s use and transfer to any other app of information received from Google APIs will adhere to the{' '}
+                  <a
+                    href="https://developers.google.com/terms/api-services-user-data-policy"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-indigo-600 underline hover:text-indigo-800 inline-flex items-center gap-1"
+                  >
+                    Google API Services User Data Policy
+                    <ExternalLink className="w-3 h-3" />
+                  </a>
+                  , including the Limited Use requirements.
+                </div>
+                <ul className="space-y-2 pt-1 text-xs sm:text-sm text-slate-700">
+                  <li className="flex items-start gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-indigo-600 shrink-0 mt-0.5" />
+                    <span>Google Business Profile and Google Places data is used solely to verify your business listing, display your public reviews and rating metrics inside your dashboard, and publish owner replies that you explicitly approve.</span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-indigo-600 shrink-0 mt-0.5" />
+                    <span>Data obtained via Google APIs is never sold, used for advertising or retargeting, or used to train generalized AI or machine learning models.</span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-indigo-600 shrink-0 mt-0.5" />
+                    <span>You may revoke RatingPulse&apos;s access to your Google account at any time via your Google Account Security settings or by disconnecting your profile in Business Settings.</span>
                   </li>
                 </ul>
               </div>
@@ -226,11 +268,12 @@ export default function PrivacyPage() {
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {[
-                    ['Twilio', 'A2P 10DLC SMS transmission', 'Recipient phone number, message text'],
-                    ['Supabase', 'Encrypted cloud database & auth', 'Encrypted account credentials, invite history'],
-                    ['Stripe', 'PCI-DSS Level 1 payment processing', 'Billing details (credit card tokens)'],
-                    ['Google Cloud / APIs', 'Google Business Profile review sync & AI reply', 'Public review text, star rating, business name'],
-                    ['Vercel', 'Edge application hosting & CDN', 'Standard web request headers & logs'],
+                    ['Google APIs', 'Google Business Profile sync, Places lookup & Gemini AI reply drafts', 'Business listing metadata, public review text, star ratings, approved replies'],
+                    ['Clerk', 'Account authentication, session security & OAuth sign-in', 'Name, email address, authentication tokens, session identifiers'],
+                    ['Supabase', 'Encrypted cloud PostgreSQL database', 'Business settings, review cache, customer invite records, opt-out logs'],
+                    ['Stripe', 'PCI-DSS Level 1 payment & subscription billing', 'Billing email, subscription status, tokenized payment method'],
+                    ['Twilio', 'A2P 10DLC SMS delivery & STOP opt-out enforcement', 'Recipient mobile number, transactional review invitation text'],
+                    ['Vercel', 'Edge application hosting & CDN', 'Standard web request headers & server logs'],
                   ].map(([provider, purpose, data], i) => (
                     <tr key={i} className="text-slate-700 hover:bg-slate-50/60 transition-colors">
                       <td className="py-2.5 px-3 font-bold text-slate-900">{provider}</td>
@@ -276,8 +319,8 @@ export default function PrivacyPage() {
             </p>
             <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs sm:text-sm text-slate-700 space-y-1">
               <div><strong className="text-slate-900">Privacy Officer:</strong> {OPERATOR}</div>
-              <div><strong className="text-slate-900">Privacy Email:</strong> <a href={`mailto:${CONTACT_EMAIL}`} className="text-indigo-600 hover:underline">{CONTACT_EMAIL}</a></div>
-              <div><strong className="text-slate-900">General Inquiries:</strong> <a href={`mailto:${SUPPORT_EMAIL}`} className="text-indigo-600 hover:underline">{SUPPORT_EMAIL}</a></div>
+              <div><strong className="text-slate-900">Support &amp; Privacy Requests:</strong> <a href={`mailto:${CONTACT_EMAIL}`} className="text-indigo-600 hover:underline font-semibold">{CONTACT_EMAIL}</a></div>
+              <div><strong className="text-slate-900">Dedicated Privacy Alias:</strong> <a href={`mailto:${PRIVACY_EMAIL}`} className="text-indigo-600 hover:underline">{PRIVACY_EMAIL}</a></div>
             </div>
           </section>
 
