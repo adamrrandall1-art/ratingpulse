@@ -672,9 +672,6 @@ export default function LandingPage() {
               <a href="/#faq" className="hover:text-blue-600 transition-colors">
                 FAQ
               </a>
-              <a href="/#faq" className="hover:text-blue-600 transition-colors">
-                Documentation
-              </a>
               <Link href="/terms" className="hover:text-blue-600 transition-colors">
                 Terms of Service
               </Link>
