@@ -164,9 +164,14 @@ export async function POST(req: NextRequest) {
 
   // 6. Build SMS body
   const customerName = (body.customerName as string) || (body.name as string) || 'Valued Customer';
+  const rawBusinessName = String(
+    (body.businessName as string) || ((body.business as any)?.name as string) || ''
+  ).trim();
+  const isPlaceholderBiz =
+    !rawBusinessName || rawBusinessName.toLowerCase() === 'no business connected';
   const businessName = isDemoMode
     ? "RatingPulse"
-    : ((body.businessName as string) || ((body.business as any)?.name as string) || 'our business');
+    : (isPlaceholderBiz ? 'our business' : rawBusinessName);
   const serviceType  = (body.serviceType  as string) || 'General Service';
 
   const inviteToken = crypto.randomUUID();

@@ -9,7 +9,13 @@ export interface SendWelcomeEmailParams {
 }
 
 export function generateWelcomeEmailHtml(name?: string, appUrl: string = 'https://ratingpulse.co'): string {
-  const firstName = name ? name.trim().split(' ')[0] : 'there';
+  const cleanedName = (name || '').trim();
+  const isGenericName =
+    !cleanedName ||
+    cleanedName.toLowerCase() === 'business owner' ||
+    cleanedName.toLowerCase() === 'admin' ||
+    cleanedName.toLowerCase() === 'user';
+  const firstName = isGenericName ? 'there' : cleanedName.split(/\s+/)[0];
   const dashboardUrl = `${appUrl.replace(/\/$/, '')}/dashboard`;
 
   return `

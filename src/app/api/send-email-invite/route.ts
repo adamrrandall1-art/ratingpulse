@@ -113,12 +113,17 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const businessName =
+    const rawBusinessName = String(
       body.business_name ||
       body.businessName ||
       business?.name ||
       profile?.business_name ||
-      'Our Team';
+      ''
+    ).trim();
+    const businessName =
+      !rawBusinessName || rawBusinessName.toLowerCase() === 'no business connected'
+        ? 'Our Team'
+        : rawBusinessName;
 
     const inviteToken = crypto.randomUUID();
     const funnelUrl = `${appUrl}/r/${inviteToken}`;

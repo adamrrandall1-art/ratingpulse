@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { Star, Building2, ArrowRight, ShieldCheck } from 'lucide-react';
 import { useRatingPulseStore, isBusinessConnected } from '@/lib/store';
 import { hasGoogleOAuthWithoutLocation } from '@/lib/business-connection';
+import OnboardingQuickSetupCard from '@/components/dashboard/OnboardingQuickSetupCard';
 
 export default function DashboardOverviewPage() {
   const { activeBusiness, reviews: storeReviews, isDemoMode } = useRatingPulseStore();
@@ -29,6 +30,12 @@ export default function DashboardOverviewPage() {
   return (
     <div className="w-full max-w-full overflow-x-hidden px-3 pt-3 pb-24 md:px-8 md:pt-6 md:pb-8 space-y-6 sm:space-y-8">
       
+      {/* 0. POST-SIGN-UP GUIDED ONBOARDING CARD (Admin Name + GBP Location/Place ID) */}
+      <OnboardingQuickSetupCard
+        isBusinessLinked={isGoogleConnected}
+        isOAuthOnly={isOAuthOnly}
+      />
+
       {/* 1. SUMMARY METRIC CARDS */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
         

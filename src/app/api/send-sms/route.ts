@@ -26,9 +26,12 @@ export async function POST(req: NextRequest) {
     const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://ratingpulse.co';
     const isDemoMode = Boolean(body.isDemoMode ?? body.isSimulationMode ?? body.demoMode ?? false);
     const customerName = body.customerName || body.name || 'Valued Customer';
+    const rawBusinessName = String(body.businessName || body.business?.name || '').trim();
+    const isPlaceholderBiz =
+      !rawBusinessName || rawBusinessName.toLowerCase() === 'no business connected';
     const businessName = isDemoMode
       ? "RatingPulse"
-      : (body.businessName || body.business?.name || 'our business');
+      : (isPlaceholderBiz ? 'our business' : rawBusinessName);
     const placeId = isDemoMode
       ? 'ChIJawEUC_oN04kRB70LP1wHuPg'
       : (body.placeId || body.google_place_id || '');

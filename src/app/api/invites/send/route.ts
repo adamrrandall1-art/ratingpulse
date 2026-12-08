@@ -67,9 +67,14 @@ export async function POST(req: NextRequest) {
 
     const isDemoMode   = Boolean(body.isDemoMode ?? body.isSimulationMode ?? body.demoMode ?? false);
     const customerName = (body.customerName as string) || (body.name as string) || 'Valued Customer';
+    const rawBusinessName = String(
+      (body.businessName as string) || ((body.business as any)?.name as string) || ''
+    ).trim();
+    const isPlaceholderBiz =
+      !rawBusinessName || rawBusinessName.toLowerCase() === 'no business connected';
     const businessName = isDemoMode
       ? "RatingPulse"
-      : ((body.businessName as string) || ((body.business as any)?.name as string) || 'our business');
+      : (isPlaceholderBiz ? 'our business' : rawBusinessName);
     const placeId      = isDemoMode
       ? 'ChIJawEUC_oN04kRB70LP1wHuPg'
       : ((body.placeId as string) || (body.google_place_id as string) || '');
