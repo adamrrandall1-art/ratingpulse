@@ -43,9 +43,11 @@ export default async function DashboardLayout({
   const authoritativeAddress = profile?.formatted_address || settings?.formatted_address || business?.address || '';
   const authoritativeRating = Number(profile?.google_rating ?? settings?.google_rating ?? business?.rating) || 0;
   const authoritativeReviewCount = Number(profile?.google_review_count ?? settings?.google_review_count ?? business?.reviewCount) || 0;
-  const isGoogleConnected = Boolean(
-    authoritativePlaceId ||
-    (authoritativeReviewUrl && authoritativeReviewUrl.startsWith('http')) ||
+  const hasLinkedLocation = Boolean(
+    (authoritativePlaceId && !authoritativePlaceId.startsWith('demo_')) ||
+    (authoritativeReviewUrl && authoritativeReviewUrl.startsWith('http'))
+  );
+  const hasGoogleOAuth = Boolean(
     profile?.google_connected ||
     business?.isGoogleConnected
   );
@@ -62,9 +64,10 @@ export default async function DashboardLayout({
     reviewUrl: authoritativeReviewUrl,
     rating: authoritativeRating,
     reviewCount: authoritativeReviewCount,
-    isGoogleConnected,
-    google_connected: isGoogleConnected,
-    isConnected: isGoogleConnected,
+    hasGoogleOAuth,
+    isGoogleConnected: hasLinkedLocation,
+    google_connected: hasLinkedLocation,
+    isConnected: hasLinkedLocation,
   };
 
   console.log("[DASHBOARD_LOAD] Loaded business for user:", hydratedBusiness?.id, hydratedBusiness?.name);

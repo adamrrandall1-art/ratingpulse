@@ -416,12 +416,18 @@ export default function SettingsClient({
     }
 
     if (initialBusiness) {
+      const initPlaceId = initialBusiness.placeId || initialBusiness.google_place_id || '';
+      const initReviewUrl = initialBusiness.googleReviewUrl || initialBusiness.reviewUrl || initialBusiness.review_url || '';
+      const hasLinked = Boolean(
+        (initPlaceId && !initPlaceId.startsWith('demo_')) ||
+        (initReviewUrl && initReviewUrl.startsWith('http'))
+      );
       setActiveBusiness((prev: any) => ({
         ...(prev || {}),
         ...initialBusiness,
-        isGoogleConnected: true,
-        google_connected: true,
-        isConnected: true,
+        isGoogleConnected: hasLinked,
+        google_connected: hasLinked,
+        isConnected: hasLinked,
       }));
     }
   }, [initialBusiness, initialSettings, setActiveBusiness]);
@@ -874,16 +880,35 @@ export default function SettingsClient({
         });
 
         if (returnedRecord) {
-          setActiveBusiness((prev: any) => ({
-            ...(prev || {}),
-            ...returnedRecord,
-            googleReviewUrl: returnedRecord?.googleReviewUrl ?? returnedRecord?.google_review_url ?? mergedState.googleReviewUrl ?? prev?.googleReviewUrl,
-            reviewUrl: returnedRecord?.googleReviewUrl ?? returnedRecord?.google_review_url ?? mergedState.googleReviewUrl ?? prev?.reviewUrl,
-            placeId: returnedRecord?.placeId ?? returnedRecord?.place_id ?? mergedState.placeId ?? prev?.placeId,
-            isGoogleConnected: true,
-            google_connected: true,
-            isConnected: true,
-          }));
+          setActiveBusiness((prev: any) => {
+            const nextReviewUrl =
+              returnedRecord?.googleReviewUrl ??
+              returnedRecord?.google_review_url ??
+              mergedState.googleReviewUrl ??
+              prev?.googleReviewUrl ??
+              prev?.reviewUrl ??
+              '';
+            const nextPlaceId =
+              returnedRecord?.placeId ??
+              returnedRecord?.place_id ??
+              mergedState.placeId ??
+              prev?.placeId ??
+              '';
+            const hasLinked = Boolean(
+              (nextPlaceId && !String(nextPlaceId).startsWith('demo_')) ||
+              (nextReviewUrl && String(nextReviewUrl).startsWith('http'))
+            );
+            return {
+              ...(prev || {}),
+              ...returnedRecord,
+              googleReviewUrl: nextReviewUrl,
+              reviewUrl: nextReviewUrl,
+              placeId: nextPlaceId,
+              isGoogleConnected: hasLinked,
+              google_connected: hasLinked,
+              isConnected: hasLinked,
+            };
+          });
         }
       }
 
@@ -914,20 +939,20 @@ export default function SettingsClient({
   const handleSaveNotificationPreferences = handleSave;
 
   return (
-    <div className="space-y-6 max-w-5xl pb-16">
+    <div className="w-full max-w-5xl overflow-x-hidden space-y-6 pb-16">
       {/* 1. Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-2 gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2.5">
-            <Settings className="w-6 h-6 text-blue-600" />
-            Business Settings &amp; Integrations
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-2 gap-4 min-w-0">
+        <div className="min-w-0">
+          <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2.5">
+            <Settings className="w-6 h-6 text-blue-600 shrink-0" />
+            <span className="break-words">Business Settings &amp; Integrations</span>
           </h1>
           <p className="text-xs text-slate-500 mt-1">
             Manage connected Google profiles, customize AI reply personality, and configure delivery channels.
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 shrink-0">
           <button
             type="button"
             onClick={(e) => { e.preventDefault(); e.stopPropagation(); handleSaveSettings(e); }}

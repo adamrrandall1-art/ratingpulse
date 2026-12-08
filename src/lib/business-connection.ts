@@ -3,6 +3,7 @@ import { isLegacyTestPlaceId, isLegacyTestReviewUrl } from '@/lib/legacy-cleanup
 export interface BusinessConnectionCheckable {
   isGoogleConnected?: boolean | null;
   google_connected?: boolean | null;
+  hasGoogleOAuth?: boolean | null;
   isConnected?: boolean | null;
   placeId?: string | null;
   google_place_id?: string | null;
@@ -13,8 +14,9 @@ export interface BusinessConnectionCheckable {
 
 /**
  * Single source of truth for business connection across all pages.
- * A business is considered connected if it has a valid Google Review URL,
- * verified Google Place ID, or active Google connection.
+ * A business is ONLY considered connected if it has a real linked Google Place ID
+ * or a saved Google Review URL (or is in demo mode). OAuth-only authorization
+ * without a selected business location does NOT count as connected.
  */
 export function isBusinessConnected(
   business?: BusinessConnectionCheckable | null,
@@ -42,13 +44,18 @@ export function isBusinessConnected(
   const hasValidReviewUrl = Boolean(rawReviewUrl && rawReviewUrl.startsWith('http') && !isLegacyTestReviewUrl(rawReviewUrl));
   const hasValidPlaceId = Boolean(rawPlaceId && !isLegacyTestPlaceId(rawPlaceId));
 
-  if (hasValidReviewUrl || hasValidPlaceId) return true;
+  return hasValidReviewUrl || hasValidPlaceId;
+}
 
-  const isGoogleConnected = Boolean(
-    business.isGoogleConnected ??
-    business.google_connected ??
-    business.isConnected
-  );
-
-  return isGoogleConnected;
+/**
+ * Returns true when the user has authorized Google OAuth, but has NOT yet
+ * linked/saved an actual Google Business Profile location or Place ID.
+ */
+export function hasGoogleOAuthWithoutLocation(
+  business?: BusinessConnectionCheckable | null,
+  isDemoMode?: boolean
+): boolean {
+  if (isDemoMode || !business) return false;
+  if (isBusinessConnected(business, isDemoMode)) return false;
+  return Boolean(business.hasGoogleOAuth || business.isGoogleConnected || business.google_connected);
 }

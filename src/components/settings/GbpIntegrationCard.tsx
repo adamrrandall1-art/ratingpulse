@@ -147,7 +147,11 @@ export default function GbpIntegrationCard({
             ...(dbReviewUrl ? { googleReviewUrl: dbReviewUrl } : {}),
           }));
         }
-        if (dbPlaceId || dbReviewUrl || dbName) {
+        const hasLinkedListing = Boolean(
+          (dbPlaceId && !dbPlaceId.startsWith('demo_')) ||
+          (dbReviewUrl && dbReviewUrl.startsWith('http'))
+        );
+        if (dbPlaceId || dbReviewUrl || dbName || data.isGoogleConnected) {
           setActiveBusiness({
             name: dbName,
             address: dbAddress,
@@ -156,9 +160,10 @@ export default function GbpIntegrationCard({
             reviewUrl: dbReviewUrl,
             rating: dbRating,
             reviewCount: dbReviewCount,
-            isGoogleConnected: Boolean(dbPlaceId || dbReviewUrl || data.isGoogleConnected),
-            isConnected: Boolean(dbPlaceId || dbReviewUrl || data.isGoogleConnected),
-          });
+            hasGoogleOAuth: Boolean(data.isGoogleConnected),
+            isGoogleConnected: hasLinkedListing,
+            isConnected: hasLinkedListing,
+          } as any);
         }
       } catch {
         // ignore transient errors
@@ -414,8 +419,11 @@ export default function GbpIntegrationCard({
       (activeBusiness?.googleReviewUrl && activeBusiness.googleReviewUrl.startsWith('http')) ||
       (activeBusiness?.reviewUrl && activeBusiness.reviewUrl.startsWith('http'))
   );
-  const hasOAuthApi = Boolean(isDemoMode || activeBusiness?.isGoogleConnected);
-  const isConnected = isDemoMode || hasOAuthApi || hasDirectReviewUrl || hasValidPlaceId;
+  // Only treat GBP as connected when a real location/Place ID or review URL is linked (or in demo mode)
+  const isConnected = isDemoMode || hasValidPlaceId || hasDirectReviewUrl;
+  const hasOAuthWithoutListing = Boolean(
+    !isConnected && ((activeBusiness as any)?.hasGoogleOAuth || activeBusiness?.isGoogleConnected)
+  );
   const businessName = activeBusiness.name || (isDemoMode ? 'RatingPulse Demo' : '');
   const rawCount = activeBusiness.reviewCount;
   const reviewCount = rawCount === 284 || rawCount === 128 || rawCount === 48 ? 0 : rawCount || 0;
@@ -485,18 +493,34 @@ export default function GbpIntegrationCard({
               <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
               {isDemoMode
                 ? `Demo Connected (${businessName}) 🟢`
-                : hasValidPlaceId || hasDirectReviewUrl
-                ? 'Google Listing Connected 🟢'
-                : 'OAuth Connected 🟢'}
+                : 'Google Listing Connected 🟢'}
+            </span>
+          ) : hasOAuthWithoutListing ? (
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200">
+              <span className="w-2 h-2 rounded-full bg-amber-500"></span>
+              Select Business Listing
             </span>
           ) : (
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-700 border border-amber-200">
-              <span className="w-2 h-2 rounded-full bg-amber-500"></span>
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-700 border border-slate-200">
+              <span className="w-2 h-2 rounded-full bg-slate-400"></span>
               Not Connected
             </span>
           )}
         </div>
       </div>
+
+      {/* Prompt when Google OAuth is authorized but no business location/Place ID is linked yet */}
+      {hasOAuthWithoutListing && (
+        <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 flex items-start gap-3 text-xs text-amber-900">
+          <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+          <div className="space-y-1 min-w-0">
+            <div className="font-bold">Finish Linking Your Business Location</div>
+            <p className="leading-relaxed text-amber-800">
+              Your Google account is authorized, but no Google Business Profile location or Place ID is saved yet. Search for your business below or paste your Google Place ID to complete setup.
+            </p>
+          </div>
+        </div>
+      )}
 
       {/* Clear GBP API Quota / Permission Error Banner (never silent) */}
       {oauthErrorBanner && (

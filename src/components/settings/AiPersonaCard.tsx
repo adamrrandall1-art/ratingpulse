@@ -751,23 +751,23 @@ export default function AiPersonaCard(props: AiPersonaCardProps) {
   };
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-2xs space-y-6">
+    <div className="w-full max-w-full overflow-hidden bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 shadow-2xs space-y-6">
       {/* Card Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-slate-100 gap-3">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center font-bold">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-slate-100 gap-3 min-w-0">
+        <div className="flex items-start sm:items-center gap-3 min-w-0">
+          <div className="w-10 h-10 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center font-bold shrink-0">
             <Sparkles className="w-5 h-5 text-purple-600" />
           </div>
-          <div>
-            <h3 className="text-sm font-bold text-slate-900">AI Reply Persona &amp; Brand Voice</h3>
-            <p className="text-xs text-slate-500">
+          <div className="min-w-0">
+            <h3 className="text-sm font-bold text-slate-900 break-words">AI Reply Persona &amp; Brand Voice</h3>
+            <p className="text-xs text-slate-500 break-words">
               Configure how Gemini generates responses to Google reviews and injects local SEO keywords.
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
-          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-purple-50 text-purple-700 border border-purple-200">
+        <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 w-full sm:w-auto min-w-0">
+          <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-purple-50 text-purple-700 border border-purple-200 flex-1 sm:flex-initial min-w-0 max-w-full">
             <Bot className="w-3.5 h-3.5 shrink-0" />
             <select
               value={props.selectedModel || selectedModel}
@@ -776,7 +776,7 @@ export default function AiPersonaCard(props: AiPersonaCardProps) {
                 setSelectedModel(val);
                 propSetSelectedModel?.(val);
               }}
-              className="bg-transparent text-xs font-bold text-purple-700 border-none focus:outline-none cursor-pointer pr-1"
+              className="w-full min-w-0 truncate bg-transparent text-xs font-bold text-purple-700 border-none focus:outline-none cursor-pointer pr-1"
             >
               <option value="gemini-1.5-flash">Gemini 1.5 Flash (Recommended)</option>
               <option value="gemini-1.5-pro">Gemini 1.5 Pro</option>
@@ -788,7 +788,7 @@ export default function AiPersonaCard(props: AiPersonaCardProps) {
             type="button"
             onClick={(e) => { e.preventDefault(); e.stopPropagation(); handleSavePersona(e); }}
             disabled={isSaving}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold shadow-xs transition cursor-pointer disabled:opacity-50"
+            className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold shadow-xs transition cursor-pointer disabled:opacity-50 shrink-0"
           >
             {isSaving ? (
               <>
@@ -837,34 +837,34 @@ export default function AiPersonaCard(props: AiPersonaCardProps) {
                   setLocalTone(option.value as BrandVoiceType);
                   handleToneSelect(option.value as BrandVoiceType);
                 }}
-                className={`p-4 rounded-xl border text-left transition-all relative cursor-pointer ${
+                className={`w-full max-w-full min-w-0 p-3.5 sm:p-4 rounded-xl border text-left transition-all relative cursor-pointer ${
                   isSelected
                     ? 'border-purple-600 bg-purple-50/60 shadow-xs ring-1 ring-purple-600'
                     : 'border-slate-200 hover:border-slate-300 hover:bg-slate-50/70'
                 }`}
               >
-                <div className="flex items-center justify-between gap-2 mb-1.5">
-                  <div className="flex items-center gap-2">
+                <div className="flex items-center justify-between gap-2 mb-1.5 min-w-0">
+                  <div className="flex items-center gap-2 min-w-0">
                     <div
-                      className={`w-7 h-7 rounded-lg flex items-center justify-center ${
+                      className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${
                         isSelected ? 'bg-purple-600 text-white' : 'bg-slate-100 text-slate-600'
                       }`}
                     >
                       <Icon className="w-4 h-4" />
                     </div>
-                    <span className="text-xs font-bold text-slate-900">{option.title}</span>
+                    <span className="text-xs font-bold text-slate-900 truncate">{option.title}</span>
                   </div>
                   {isSelected ? (
-                    <span className="w-5 h-5 rounded-full bg-purple-600 text-white flex items-center justify-center text-[10px]">
+                    <span className="w-5 h-5 rounded-full bg-purple-600 text-white flex items-center justify-center text-[10px] shrink-0">
                       <Check className="w-3 h-3 stroke-[3]" />
                     </span>
                   ) : (
-                    <span className="text-[10px] font-semibold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full">
+                    <span className="text-[10px] font-semibold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full shrink-0">
                       {option.badge}
                     </span>
                   )}
                 </div>
-                <p className="text-[11px] text-slate-500 leading-relaxed pl-9">
+                <p className="text-[11px] text-slate-500 leading-relaxed pl-0 sm:pl-9 break-words">
                   {option.tagline}
                 </p>
               </button>
@@ -936,27 +936,27 @@ export default function AiPersonaCard(props: AiPersonaCardProps) {
       </div>
 
       {/* 4. Custom Local SEO Keywords Tag Manager */}
-      <div className="space-y-3 pt-1">
-        <div className="flex items-center justify-between">
-          <label className="block text-xs font-bold text-slate-700">
+      <div className="space-y-3 pt-1 min-w-0">
+        <div className="flex flex-wrap items-center justify-between gap-1">
+          <label className="block text-xs font-bold text-slate-700 min-w-0 break-words">
             Local SEO Keywords (Injected into replies to boost Google 3-Pack rankings)
           </label>
-          <span className="text-[11px] text-slate-500">{localKeywords.length} active keywords</span>
+          <span className="text-[11px] text-slate-500 shrink-0">{localKeywords.length} active keywords</span>
         </div>
 
-        <div className="flex gap-2">
+        <div className="flex gap-2 w-full max-w-full min-w-0">
           <input
             type="text"
             placeholder="Add keyword or phrase (e.g. artisan ice cream, emergency care)..."
             value={newKeyword}
             onChange={(e) => setNewKeyword(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), handleAddKeyword())}
-            className="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-600"
+            className="flex-1 min-w-0 w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-600"
           />
           <button
             type="button"
             onClick={() => handleAddKeyword()}
-            className="px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl flex items-center gap-1.5 transition-colors cursor-pointer"
+            className="px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
           >
             <Plus className="w-3.5 h-3.5" /> Add
           </button>
@@ -1005,19 +1005,19 @@ export default function AiPersonaCard(props: AiPersonaCardProps) {
       </div>
 
       {/* 5. Auto-publish 5-Star Reviews Toggle */}
-      <div className="p-4 rounded-xl bg-gradient-to-r from-purple-50/40 to-blue-50/40 border border-purple-100 flex items-start justify-between gap-4">
-        <div className="flex items-start gap-3">
+      <div className="w-full max-w-full overflow-hidden p-4 rounded-xl bg-gradient-to-r from-purple-50/40 to-blue-50/40 border border-purple-100 flex items-start justify-between gap-3 sm:gap-4">
+        <div className="flex items-start gap-3 min-w-0">
           <div className="w-8 h-8 rounded-lg bg-purple-100 text-purple-700 flex items-center justify-center shrink-0 mt-0.5">
             <Zap className="w-4 h-4 text-purple-600" />
           </div>
-          <div>
-            <div className="text-xs font-bold text-slate-900 flex items-center gap-2">
-              Auto-Publish 5-Star Reviews
-              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-100 text-purple-700 border border-purple-200">
+          <div className="min-w-0">
+            <div className="text-xs font-bold text-slate-900 flex flex-wrap items-center gap-1.5 sm:gap-2">
+              <span>Auto-Publish 5-Star Reviews</span>
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-100 text-purple-700 border border-purple-200 shrink-0">
                 Automation
               </span>
             </div>
-            <p className="text-[11px] text-slate-500 mt-0.5">
+            <p className="text-[11px] text-slate-500 mt-0.5 break-words">
               Automatically generate and publish AI replies to glowing 5-star Google reviews without requiring manual 1-tap approval.
             </p>
           </div>
@@ -1052,14 +1052,14 @@ export default function AiPersonaCard(props: AiPersonaCardProps) {
           </button>
         </div>
 
-        <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+        <div className="w-full max-w-full overflow-hidden p-3.5 sm:p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
           {/* Sample Review */}
-          <div className="flex items-start gap-3 pb-3 border-b border-slate-200/70">
+          <div className="flex items-start gap-3 pb-3 border-b border-slate-200/70 min-w-0">
             <div className="w-7 h-7 rounded-full bg-amber-100 text-amber-800 flex items-center justify-center text-xs font-bold shrink-0">
               A
             </div>
-            <div className="space-y-1">
-              <div className="flex items-center gap-2">
+            <div className="space-y-1 min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <span className="text-xs font-bold text-slate-900">Alex M.</span>
                 <div className="flex items-center text-amber-500">
                   {[...Array(5)].map((_, i) => (
@@ -1068,24 +1068,24 @@ export default function AiPersonaCard(props: AiPersonaCardProps) {
                 </div>
                 <span className="text-[10px] text-slate-400">Sample Google Review</span>
               </div>
-              <p className="text-xs text-slate-600 italic">
+              <p className="text-xs text-slate-600 italic break-words">
                 &ldquo;Had an incredible experience here yesterday! The team was super attentive and everything was handled seamlessly.&rdquo;
               </p>
             </div>
           </div>
 
           {/* AI Generated Sample Output */}
-          <div className="pl-9 space-y-1.5">
+          <div className="pl-0 sm:pl-9 space-y-1.5 min-w-0">
             <div className="flex items-center gap-2">
               <span className="text-[10px] font-bold text-purple-700 uppercase tracking-wide flex items-center gap-1">
-                <Bot className="w-3 h-3" />
+                <Bot className="w-3 h-3 shrink-0" />
                 AI Reply ({currentPersona.title})
               </span>
             </div>
-            <div className="p-3 rounded-xl bg-white border border-purple-200 text-xs text-slate-800 leading-relaxed font-sans shadow-2xs whitespace-pre-line">
+            <div className="w-full max-w-full overflow-hidden p-3 rounded-xl bg-white border border-purple-200 text-xs text-slate-800 leading-relaxed font-sans shadow-2xs whitespace-pre-line break-words">
               {isSimulating ? (
                 <div className="flex items-center gap-2 text-slate-400 py-1">
-                  <RefreshCw className="w-3.5 h-3.5 animate-spin text-purple-600" />
+                  <RefreshCw className="w-3.5 h-3.5 animate-spin text-purple-600 shrink-0" />
                   <span>Synthesizing response with Gemini...</span>
                 </div>
               ) : (
@@ -1097,15 +1097,15 @@ export default function AiPersonaCard(props: AiPersonaCardProps) {
       </div>
 
       {/* 7. Dedicated Persona Tab Save Footer Button */}
-      <div className="pt-4 border-t border-slate-100 flex items-center justify-between">
-        <div className="text-xs text-slate-500">
+      <div className="pt-4 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 min-w-0">
+        <div className="text-xs text-slate-500 min-w-0 break-words">
           Saved persona settings will be applied immediately to all generated review replies.
         </div>
         <button
           type="button"
           onClick={(e) => { e.preventDefault(); e.stopPropagation(); handleSavePersona(e); }}
           disabled={isSaving}
-          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold shadow-sm shadow-purple-600/20 transition-all cursor-pointer disabled:opacity-50"
+          className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold shadow-sm shadow-purple-600/20 transition-all cursor-pointer disabled:opacity-50 shrink-0"
         >
           {isSaving ? (
             <>

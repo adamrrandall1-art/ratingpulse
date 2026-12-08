@@ -4,12 +4,14 @@ import React from 'react';
 import Link from 'next/link';
 import { Star, Building2, ArrowRight, ShieldCheck } from 'lucide-react';
 import { useRatingPulseStore, isBusinessConnected } from '@/lib/store';
+import { hasGoogleOAuthWithoutLocation } from '@/lib/business-connection';
 
 export default function DashboardOverviewPage() {
   const { activeBusiness, reviews: storeReviews, isDemoMode } = useRatingPulseStore();
 
   const isGoogleConnected = isBusinessConnected(activeBusiness, isDemoMode);
-  const isPending = Boolean(!isDemoMode && activeBusiness.isPendingPlaceId);
+  const isOAuthOnly = hasGoogleOAuthWithoutLocation(activeBusiness as any, isDemoMode);
+  const isPending = Boolean(!isDemoMode && isGoogleConnected && activeBusiness.isPendingPlaceId);
   const businessName = isGoogleConnected ? (activeBusiness.name || 'My Business') : null;
   const businessAddress = isGoogleConnected ? activeBusiness.address : null;
 
@@ -104,16 +106,23 @@ export default function DashboardOverviewPage() {
                     Connected (🟢)
                   </span>
                 )
+              ) : isOAuthOnly ? (
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-800 bg-amber-50 px-3 py-1 rounded-full border border-amber-200">
+                  <span className="w-2 h-2 rounded-full bg-amber-500" />
+                  Location Not Linked
+                </span>
               ) : (
                 <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 bg-slate-100 px-3 py-1 rounded-full border border-slate-200">
                   <span className="w-2 h-2 rounded-full bg-slate-400" />
-                  Disconnected (⚪)
+                  Not Connected (⚪)
                 </span>
               )}
             </div>
             <p className="text-xs text-slate-400 mt-2 truncate">
               {isGoogleConnected
                 ? (isPending ? 'Listing under verification by Google' : 'Live synchronization active')
+                : isOAuthOnly
+                ? 'Google OAuth connected — select your business listing'
                 : 'Link Google Profile to start syncing'}
             </p>
           </div>
