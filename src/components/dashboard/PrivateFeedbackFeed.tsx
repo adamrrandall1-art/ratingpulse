@@ -18,6 +18,7 @@ import {
   Edit2
 } from 'lucide-react';
 import { useRatingPulseStore, isLowStarOrFeedback } from '@/lib/store';
+import { useUser } from '@clerk/nextjs';
 import { supabase, isSupabaseConfigured } from '@/lib/supabase/client';
 import { Invite } from '@/lib/supabase/types';
 
@@ -38,6 +39,7 @@ export default function PrivateFeedbackFeed({
   subFilter,
   onSubFilterChange,
 }: PrivateFeedbackFeedProps) {
+  const { user: clerkUser, isLoaded: clerkLoaded } = useUser();
   const { profile, invites, feedback, updateInviteResolution, searchQuery } = useRatingPulseStore();
   const [internalFilter, setInternalFilter] = useState<FeedbackFilter>('needs_follow_up');
   const activeFilter = subFilter || internalFilter;
@@ -70,49 +72,42 @@ export default function PrivateFeedbackFeed({
     }
   }, [liveFeedback, feedback]);
 
-  // 1. Fetch live feedback rows from Supabase (with API fallback)
+  // 1. Fetch live feedback rows from authenticated server API (bypasses browser RLS & handles Clerk IDs)
   useEffect(() => {
+    if (!clerkLoaded) return;
+
+    let cancelled = false;
     async function fetchSupabaseFeedback() {
       try {
-        let fetchedData: any[] = [];
-        if (isSupabaseConfigured && supabase) {
-          let query = supabase.from('feedback').select('*').order('created_at', { ascending: false });
-          if (profile.id && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(profile.id)) {
-            query = query.or(`user_id.eq.${profile.id},business_id.eq.${profile.id}`);
+        const userIdParam = clerkUser?.id || profile.id || (profile as any).clerk_user_id || '';
+        const res = await fetch(
+          `/api/feedback?userId=${encodeURIComponent(userIdParam)}&_t=${Date.now()}`,
+          { cache: 'no-store' }
+        );
+        if (!res.ok || cancelled) return;
+        const json = await res.json().catch(() => null);
+        if (json?.success && Array.isArray(json.feedback)) {
+          if (json.feedback.length > 0) {
+            setSupabaseFeedback((prev) => {
+              const map = new Map<string, any>();
+              prev.forEach((item) => map.set(String(item.id), item));
+              json.feedback.forEach((item: any) =>
+                map.set(String(item.id), { ...map.get(String(item.id)), ...item })
+              );
+              return Array.from(map.values());
+            });
           }
-          const { data, error } = await query;
-          if (!error && data && data.length > 0) {
-            fetchedData = data;
-          }
-        }
-
-        // If client-side Supabase returned 0 rows or is unconfigured, fallback to server API route
-        if (fetchedData.length === 0) {
-          const userIdParam = profile.id || (profile as any).clerk_user_id || '';
-          const res = await fetch(`/api/feedback?userId=${encodeURIComponent(userIdParam)}&_t=${Date.now()}`);
-          if (res.ok) {
-            const json = await res.json();
-            if (json?.success && Array.isArray(json.feedback) && json.feedback.length > 0) {
-              fetchedData = json.feedback;
-            }
-          }
-        }
-
-        if (fetchedData.length > 0) {
-          setSupabaseFeedback((prev) => {
-            const map = new Map<string, any>();
-            prev.forEach((item) => map.set(String(item.id), item));
-            fetchedData.forEach((item: any) => map.set(String(item.id), { ...map.get(String(item.id)), ...item }));
-            return Array.from(map.values());
-          });
         }
       } catch (err) {
         console.warn('Error fetching private feedback:', err);
       }
     }
 
-    fetchSupabaseFeedback();
-  }, [profile.id, (profile as any).clerk_user_id]);
+    void fetchSupabaseFeedback();
+    return () => {
+      cancelled = true;
+    };
+  }, [clerkLoaded, clerkUser?.id, profile.id, (profile as any).clerk_user_id]);
 
   // Sync highlightId prop
   useEffect(() => {

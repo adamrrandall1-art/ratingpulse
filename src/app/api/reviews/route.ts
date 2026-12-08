@@ -79,19 +79,31 @@ export async function GET(req: NextRequest) {
         } catch {}
       }
 
+      const fbMap = new Map<string, any>();
       for (const candId of candidateIds) {
         try {
-          const { data: fbData } = await supabase
+          const { data: fbData, error: fbErr } = await supabase
             .from('feedback')
             .select('*')
             .or(`user_id.eq.${candId},business_id.eq.${candId}`)
             .order('created_at', { ascending: false });
-          if (fbData && fbData.length > 0) {
-            feedback = fbData;
-            break;
+          if (!fbErr && Array.isArray(fbData)) {
+            fbData.forEach((row: any) => fbMap.set(String(row.id), row));
+          } else if (fbErr) {
+            const { data: byUser } = await supabase
+              .from('feedback')
+              .select('*')
+              .eq('user_id', candId)
+              .order('created_at', { ascending: false });
+            if (Array.isArray(byUser)) {
+              byUser.forEach((row: any) => fbMap.set(String(row.id), row));
+            }
           }
         } catch {}
       }
+      feedback = Array.from(fbMap.values()).sort(
+        (a, b) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime()
+      );
     }
 
     return NextResponse.json({

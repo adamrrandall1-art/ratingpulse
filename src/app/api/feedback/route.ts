@@ -1,10 +1,18 @@
 export const dynamic = 'force-dynamic';
+export const fetchCache = 'force-no-store';
+export const revalidate = 0;
 
 import { NextRequest, NextResponse } from 'next/server';
-import { auth } from '@clerk/nextjs/server';
+import { auth, currentUser } from '@clerk/nextjs/server';
 import { createClient } from '@supabase/supabase-js';
 import { sendFeedbackAlert } from '@/lib/resend';
 import { sendTwilioSms, formatE164 } from '@/lib/twilio';
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const NO_STORE_HEADERS = {
+  'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
+};
 
 function getAdminClient() {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL || '';
@@ -18,9 +26,38 @@ function getAdminClient() {
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
     '';
 
+  if (!supabaseUrl || !supabaseKey) return null;
+
   return createClient(supabaseUrl, supabaseKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
+}
+
+/**
+ * Safely resolve a profile row from either a Supabase UUID or a Clerk user_... ID
+ * without ever passing a non-UUID string to a UUID column filter.
+ */
+async function findProfileByAnyId(supabaseAdmin: any, rawId: string) {
+  const id = (rawId || '').trim();
+  if (!id) return null;
+
+  if (UUID_REGEX.test(id)) {
+    const { data } = await supabaseAdmin
+      .from('profiles')
+      .select('*')
+      .eq('id', id)
+      .maybeSingle();
+    if (data) return data;
+  }
+
+  const { data: byClerk } = await supabaseAdmin
+    .from('profiles')
+    .select('*')
+    .eq('clerk_user_id', id)
+    .maybeSingle();
+  if (byClerk) return byClerk;
+
+  return null;
 }
 
 export async function POST(req: NextRequest) {
@@ -44,7 +81,6 @@ export async function POST(req: NextRequest) {
       feedback_text,
       feedbackText,
       comment,
-      status = 'unresolved',
       user_id,
       userId,
       business_id,
@@ -65,113 +101,148 @@ export async function POST(req: NextRequest) {
 
     // 1. Star Rating Parsing & Numeric Coercion (if <= 3 or absent, treat as negative)
     const rawRating = rating ?? stars ?? rating_received ?? body.effectiveRating;
-    const numericRating = rawRating !== undefined && rawRating !== null && rawRating !== '' ? Number(rawRating) : null;
+    const numericRating =
+      rawRating !== undefined && rawRating !== null && rawRating !== '' ? Number(rawRating) : null;
     const isNegative = numericRating === null || isNaN(numericRating) || numericRating <= 3;
     const effectiveRating = numericRating !== null && !isNaN(numericRating) ? numericRating : 3;
 
-    const effectiveText = feedback_text || feedbackText || comment || '';
-    const effectiveName = customer_name || customerName || 'Anonymous Customer';
-    const effectiveEmail = customer_email || customerEmail || (customerPhone?.includes('@') ? customerPhone : null);
+    const effectiveText = String(feedback_text || feedbackText || comment || '').trim();
+    const effectiveName = String(customer_name || customerName || 'Anonymous Customer').trim();
+    const effectiveEmail =
+      customer_email || customerEmail || (customerPhone?.includes('@') ? customerPhone : null);
     const effectiveCustomerPhone = customer_phone || customerPhone || null;
 
     // 2. Initialize Supabase Admin Client using SUPABASE_SERVICE_ROLE_KEY to bypass RLS
     const supabaseAdmin = getAdminClient();
-
-    // 3. Trace User / Owner ID from invite_id, token, business_id, or user_id
-    const targetInviteId = invite_id || inviteId || token || id || '';
-    const targetBusinessId = business_id || businessId || '';
-    const rawUserId = user_id || userId || '';
-    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-    let resolvedUserId: string | null = null;
-    let inviteBusinessName: string | null = null;
-    if (rawUserId && isUuid.test(rawUserId)) {
-      resolvedUserId = rawUserId;
+    if (!supabaseAdmin) {
+      return NextResponse.json(
+        { success: false, error: 'Database client not configured' },
+        { status: 500, headers: NO_STORE_HEADERS }
+      );
     }
 
-    // Lookup via review_invites table if invite ID/token is present
+    // 3. Trace User / Owner ID from invite_id, token, business_id, user_id, or owner email
+    const targetInviteId = String(invite_id || inviteId || token || id || '').trim();
+    const targetBusinessId = String(business_id || businessId || '').trim();
+    const rawUserId = String(user_id || userId || '').trim();
+
+    let resolvedProfile: any = null;
+    let resolvedUserId: string | null = null;
+    let inviteBusinessName: string | null = null;
+    let matchedInviteRowId: string | null = null;
+
+    // 3a. Lookup via review_invites table if invite ID/token is present
     if (targetInviteId) {
       try {
-        let inviteQuery = supabaseAdmin
-          .from('review_invites')
-          .select('id, user_id, business_id, business_name, customer_name, customer_phone');
-
-        if (isUuid.test(targetInviteId)) {
-          inviteQuery = inviteQuery.eq('id', targetInviteId);
-        } else {
-          inviteQuery = inviteQuery.or(`id.eq.${targetInviteId},token.eq.${targetInviteId}`);
-        }
-
-        const { data: inviteData, error: inviteErr } = await inviteQuery.maybeSingle();
-
-        if (inviteData?.user_id && !resolvedUserId) {
-          resolvedUserId = inviteData.user_id;
-        } else if (inviteData?.business_id && !resolvedUserId) {
-          resolvedUserId = inviteData.business_id;
-        } else if (inviteErr) {
-          console.warn('[Feedback Flow]: Invite lookup warning:', inviteErr.message);
-        }
-
-        if (inviteData?.business_name) {
-          inviteBusinessName = inviteData.business_name;
-        }
-
-        // Update invite record if found
-        if (targetInviteId && isUuid.test(targetInviteId)) {
-          await supabaseAdmin
+        let inviteData: any = null;
+        if (UUID_REGEX.test(targetInviteId)) {
+          const { data } = await supabaseAdmin
             .from('review_invites')
-            .update({
+            .select('id, user_id, business_id, business_name, customer_name, customer_phone')
+            .eq('id', targetInviteId)
+            .maybeSingle();
+          inviteData = data;
+        }
+        if (!inviteData) {
+          const { data } = await supabaseAdmin
+            .from('review_invites')
+            .select('id, user_id, business_id, business_name, customer_name, customer_phone')
+            .eq('token', targetInviteId)
+            .maybeSingle();
+          inviteData = data;
+        }
+
+        if (inviteData) {
+          matchedInviteRowId = inviteData.id || null;
+          if (inviteData.business_name) {
+            inviteBusinessName = inviteData.business_name;
+          }
+          const invOwnerCandidate = inviteData.user_id || inviteData.business_id || '';
+          if (invOwnerCandidate) {
+            resolvedProfile = await findProfileByAnyId(supabaseAdmin, String(invOwnerCandidate));
+            resolvedUserId = resolvedProfile?.id || (UUID_REGEX.test(String(invOwnerCandidate)) ? String(invOwnerCandidate) : null);
+          }
+
+          // Update invite record using its actual database row ID (works for both UUID id & non-UUID token)
+          if (matchedInviteRowId) {
+            const nowIso = new Date().toISOString();
+            const inviteUpdate = {
               rating_received: effectiveRating,
-              rating: effectiveRating,
               feedback_text: effectiveText,
               status: 'feedback_submitted',
               resolution_status: 'needs_follow_up',
-              updated_at: new Date().toISOString(),
-            })
-            .eq('id', targetInviteId);
+              review_received_at: nowIso,
+              updated_at: nowIso,
+            };
+            const { error: invUpdErr } = await supabaseAdmin
+              .from('review_invites')
+              .update(inviteUpdate)
+              .eq('id', matchedInviteRowId);
+
+            if (invUpdErr) {
+              console.warn('[Feedback Flow]: review_invites update warning:', invUpdErr.message);
+            } else {
+              dbSaved = true;
+            }
+          }
         }
       } catch (invEx: any) {
         console.warn('[Feedback Flow]: Exception querying review_invites:', invEx?.message);
       }
     }
 
-    // Lookup via businesses or profiles if business_id is passed
-    if (!resolvedUserId && targetBusinessId) {
-      if (isUuid.test(targetBusinessId)) {
-        resolvedUserId = targetBusinessId;
+    // 3b. Lookup via rawUserId (supports BOTH Supabase UUID and Clerk user_... ID)
+    if (!resolvedProfile && rawUserId) {
+      resolvedProfile = await findProfileByAnyId(supabaseAdmin, rawUserId);
+      if (resolvedProfile?.id) {
+        resolvedUserId = resolvedProfile.id;
+      } else if (UUID_REGEX.test(rawUserId)) {
+        resolvedUserId = rawUserId;
+      }
+    }
+
+    // 3c. Lookup via targetBusinessId (supports UUID, Clerk ID, or business_settings.id)
+    if (!resolvedProfile && targetBusinessId) {
+      resolvedProfile = await findProfileByAnyId(supabaseAdmin, targetBusinessId);
+      if (resolvedProfile?.id) {
+        resolvedUserId = resolvedProfile.id;
       } else {
         try {
-          const { data: bData } = await supabaseAdmin
-            .from('businesses')
+          const { data: bsRow } = await supabaseAdmin
+            .from('business_settings')
             .select('user_id')
             .eq('id', targetBusinessId)
             .maybeSingle();
-
-          if (bData?.user_id) {
-            resolvedUserId = bData.user_id;
+          if (bsRow?.user_id) {
+            resolvedProfile = await findProfileByAnyId(supabaseAdmin, String(bsRow.user_id));
+            resolvedUserId = resolvedProfile?.id || (UUID_REGEX.test(String(bsRow.user_id)) ? String(bsRow.user_id) : null);
           }
         } catch {
-          // businesses table may not exist, continue
+          // ignore if targetBusinessId is not a business_settings.id
+        }
+        if (!resolvedUserId && UUID_REGEX.test(targetBusinessId)) {
+          resolvedUserId = targetBusinessId;
         }
       }
     }
 
-    // Lookup by owner email if provided
+    // 3d. Lookup by owner email if provided
     let effectiveOwnerEmail =
       ownerEmail ||
       businessOwnerEmail ||
       process.env.ADMIN_ALERT_EMAIL ||
       '';
 
-    if (!resolvedUserId && effectiveOwnerEmail && !effectiveOwnerEmail.includes('ratingpulse.co')) {
+    if (!resolvedProfile && effectiveOwnerEmail && !effectiveOwnerEmail.includes('ratingpulse.co')) {
       try {
         const { data: profByEmail } = await supabaseAdmin
           .from('profiles')
-          .select('id')
+          .select('*')
           .or(`email.eq.${effectiveOwnerEmail},notification_email.eq.${effectiveOwnerEmail}`)
           .maybeSingle();
 
         if (profByEmail?.id) {
+          resolvedProfile = profByEmail;
           resolvedUserId = profByEmail.id;
         }
       } catch (emailEx: any) {
@@ -179,25 +250,40 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // 4. Query Profiles & Business Settings using Service Role
-    let profile: any = null;
+    // 4. Load business_settings for the resolved owner
+    let profile: any = resolvedProfile;
     let settings: any = null;
 
-    if (resolvedUserId && isUuid.test(resolvedUserId)) {
+    if (resolvedUserId) {
       try {
-        const [profRes, settRes] = await Promise.allSettled([
-          supabaseAdmin.from('profiles').select('*').eq('id', resolvedUserId).maybeSingle(),
-          supabaseAdmin.from('business_settings').select('*').eq('user_id', resolvedUserId).maybeSingle(),
-        ]);
-        profile = profRes.status === 'fulfilled' ? profRes.value.data : null;
-        settings = settRes.status === 'fulfilled' ? settRes.value.data : null;
+        if (!profile && UUID_REGEX.test(resolvedUserId)) {
+          const { data: profData } = await supabaseAdmin
+            .from('profiles')
+            .select('*')
+            .eq('id', resolvedUserId)
+            .maybeSingle();
+          profile = profData;
+        }
+
+        const settingsKeys = [resolvedUserId, profile?.clerk_user_id].filter(Boolean);
+        for (const key of settingsKeys) {
+          const { data: settData } = await supabaseAdmin
+            .from('business_settings')
+            .select('*')
+            .eq('user_id', key)
+            .maybeSingle();
+          if (settData) {
+            settings = settData;
+            break;
+          }
+        }
       } catch (loadErr: any) {
-        console.warn('[Feedback Flow]: Error querying user profile/settings:', loadErr?.message);
+        console.warn('[Feedback Flow]: Error querying user settings:', loadErr?.message);
       }
     }
 
-    // 5. Fallback / Single-Tenant Graceful Resolution: Fetch the first active profile
-    if (!profile) {
+    // 5. Fallback only if no owner could be resolved at all
+    if (!profile && !resolvedUserId) {
       try {
         const { data: firstProfile } = await supabaseAdmin
           .from('profiles')
@@ -220,14 +306,8 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    console.log('[Alert Settings Loaded]:', { profile, settings });
-    console.log('[Resolved Profile for Alert]:', {
-      id: profile?.id,
-      phone: profile?.notify_negative_phone || profile?.notification_phone || profile?.phone,
-    });
-
     // 6. Resolve Destination Phone & Email with Hierarchy
-    let destinationPhone =
+    const destinationPhone =
       settings?.notify_negative_phone ||
       settings?.notification_phone ||
       profile?.notify_negative_phone ||
@@ -250,62 +330,122 @@ export async function POST(req: NextRequest) {
     let isNegativeSmsEnabled = true;
     let isNegativeEmailEnabled = true;
 
-    if (settings?.notify_negative_enabled === false || (settings?.notify_negative_enabled === undefined && profile?.notify_negative_enabled === false)) {
+    if (
+      settings?.notify_negative_enabled === false ||
+      (settings?.notify_negative_enabled === undefined && profile?.notify_negative_enabled === false)
+    ) {
       isNegativeAlertEnabled = false;
     }
-    if (settings?.notify_negative_sms === false || (settings?.notify_negative_sms === undefined && profile?.notify_negative_sms === false && profile?.sms_alerts_enabled === false)) {
+    if (
+      settings?.notify_negative_sms === false ||
+      (settings?.notify_negative_sms === undefined &&
+        profile?.notify_negative_sms === false &&
+        profile?.sms_alerts_enabled === false)
+    ) {
       isNegativeSmsEnabled = false;
     }
-    if (settings?.notify_negative_email === false || (settings?.notify_negative_email === undefined && profile?.notify_negative_email === false)) {
+    if (
+      settings?.notify_negative_email === false ||
+      (settings?.notify_negative_email === undefined && profile?.notify_negative_email === false)
+    ) {
       isNegativeEmailEnabled = false;
     }
 
-    // 7. Insert Feedback Row using Admin Client
-    let insertedData = null;
-    try {
-      const insertPayload = {
-        customer_name: effectiveName,
-        customer_email: effectiveEmail,
-        customer_phone: effectiveCustomerPhone,
-        rating: effectiveRating,
-        feedback_text: effectiveText,
-        status: 'unresolved',
-        user_id: resolvedUserId,
-        business_id: resolvedUserId,
-        created_at: new Date().toISOString(),
-      };
+    // 7. Insert Feedback Row using Admin Client with schema-resilient fallbacks
+    let insertedData: any[] | null = null;
+    const nowIso = new Date().toISOString();
+    const ownerUuid = resolvedUserId && UUID_REGEX.test(resolvedUserId) ? resolvedUserId : null;
 
+    const fullPayload: Record<string, any> = {
+      customer_name: effectiveName,
+      customer_email: effectiveEmail,
+      customer_phone: effectiveCustomerPhone,
+      rating: effectiveRating,
+      feedback_text: effectiveText,
+      status: 'unresolved',
+      user_id: ownerUuid,
+      business_id: ownerUuid,
+      created_at: nowIso,
+    };
+
+    try {
       const { data, error } = await supabaseAdmin
         .from('feedback')
-        .insert([insertPayload])
+        .insert([fullPayload])
         .select();
 
-      if (error) {
-        console.error('[Feedback Flow Error]: DB insert failed:', error.message, error.details);
-        dbErrorDetails = error.message;
-      } else {
+      if (!error && data) {
         insertedData = data;
         dbSaved = true;
-        console.log('[Feedback DB Insert Success]:', data);
+      } else {
+        console.warn('[Feedback Flow]: Full feedback insert failed, retrying minimal schema:', error?.message);
+        // Retry without optional columns (customer_phone / business_id) in case table schema omits them
+        const minimalPayload: Record<string, any> = {
+          customer_name: effectiveName,
+          customer_email: effectiveEmail,
+          rating: effectiveRating,
+          feedback_text: effectiveText,
+          status: 'unresolved',
+          user_id: ownerUuid,
+          created_at: nowIso,
+        };
+        const { data: minData, error: minErr } = await supabaseAdmin
+          .from('feedback')
+          .insert([minimalPayload])
+          .select();
+
+        if (!minErr && minData) {
+          insertedData = minData;
+          dbSaved = true;
+        } else {
+          dbErrorDetails = minErr?.message || error?.message || 'Feedback insert failed';
+          console.error('[Feedback Flow Error]: Minimal feedback insert also failed:', dbErrorDetails);
+
+          // Final fallback: if feedback table is a view over review_invites or missing, persist into review_invites
+          if (!matchedInviteRowId && ownerUuid) {
+            const { data: invFallback, error: invFbErr } = await supabaseAdmin
+              .from('review_invites')
+              .insert([
+                {
+                  user_id: ownerUuid,
+                  customer_name: effectiveName,
+                  customer_phone: effectiveCustomerPhone || effectiveEmail || '',
+                  rating_received: effectiveRating,
+                  feedback_text: effectiveText,
+                  status: 'feedback_submitted',
+                  resolution_status: 'needs_follow_up',
+                  review_received_at: nowIso,
+                  created_at: nowIso,
+                  updated_at: nowIso,
+                },
+              ])
+              .select();
+
+            if (!invFbErr && invFallback) {
+              insertedData = invFallback;
+              dbSaved = true;
+              dbErrorDetails = null;
+            }
+          }
+        }
       }
     } catch (insertEx: any) {
       console.error('[Feedback Flow Error]: Database insert exception:', insertEx);
       dbErrorDetails = insertEx?.message || 'Database insert exception';
     }
 
-    // Resolve dynamic business name (prioritize body and invite over static profile fallback)
+    // Resolve dynamic business name
     const resolvedBusinessName =
-      (business_name && business_name !== 'RatingPulse Business')
+      business_name && business_name !== 'RatingPulse Business'
         ? business_name
-        : (businessName && businessName !== 'RatingPulse Business')
+        : businessName && businessName !== 'RatingPulse Business'
           ? businessName
-          : inviteBusinessName ||
-            profile?.business_name ||
-            'your business';
+          : inviteBusinessName || profile?.business_name || 'your business';
 
-    // Resolve feedback record ID for deep linking
-    const feedbackRecordId = insertedData?.[0]?.id || targetInviteId || '';
-    const feedbackDirectLink = `https://ratingpulse.co/dashboard/reviews?tab=private${feedbackRecordId ? `&id=${feedbackRecordId}` : ''}`;
+    const feedbackRecordId = insertedData?.[0]?.id || matchedInviteRowId || targetInviteId || '';
+    const feedbackDirectLink = `https://ratingpulse.co/dashboard/reviews?tab=private${
+      feedbackRecordId ? `&id=${feedbackRecordId}` : ''
+    }`;
 
     // 8. Dispatch Email Alert
     if (isNegative && isNegativeAlertEnabled && isNegativeEmailEnabled && effectiveOwnerEmail) {
@@ -321,55 +461,48 @@ export async function POST(req: NextRequest) {
           feedbackId: feedbackRecordId,
         });
         emailSent = emailResult?.success ?? false;
-        console.log('[Feedback Alert Email]: successfully sent to', effectiveOwnerEmail);
       } catch (mailErr: any) {
         console.error('[Feedback Flow Error]: Email alert dispatch exception:', mailErr);
       }
     }
 
     // 9. Dispatch SMS Alert (E.164)
-    if (isNegative && destinationPhone) {
+    if (isNegative && isNegativeAlertEnabled && isNegativeSmsEnabled && destinationPhone) {
       try {
         const sanitizedPhone = formatE164(destinationPhone);
         if (sanitizedPhone) {
           const bizTitle = resolvedBusinessName || 'your business';
-          const commentText = effectiveText ? (effectiveText.length > 120 ? `${effectiveText.slice(0, 120)}...` : effectiveText) : 'No comment left';
+          const commentText = effectiveText
+            ? effectiveText.length > 120
+              ? `${effectiveText.slice(0, 120)}...`
+              : effectiveText
+            : 'No comment left';
           const smsText = `⚠️ RatingPulse Alert: ${effectiveName} left a ${effectiveRating}★ review for ${bizTitle}:\n"${commentText}"\n\nView & reply:\n${feedbackDirectLink}\n\nReply STOP to unsubscribe.`;
           const smsResult = await sendTwilioSms(sanitizedPhone, smsText);
           smsSent = smsResult.success;
-          if (!smsResult.success) {
-            console.error('[Feedback Flow Error]: Twilio SMS alert dispatch failed:', smsResult.error);
-          } else {
-            console.log('[Feedback Alert SMS]: Dispatched to', sanitizedPhone);
-          }
-        } else {
-          console.error('[Feedback Flow Error]: Destination phone could not be sanitized to E.164:', destinationPhone);
         }
       } catch (smsErr: any) {
         console.error('[Feedback Flow Error]: SMS alert dispatch exception:', smsErr);
       }
-    } else {
-      console.log('[Feedback Alert SMS]: Skipped', {
-        isNegative,
-        effectiveRating,
-        hasDestinationPhone: Boolean(destinationPhone),
-        destinationPhone,
-      });
     }
 
-    return NextResponse.json({
-      success: true,
-      data: insertedData,
-      dbSaved,
-      emailSent,
-      smsSent,
-      ...(dbErrorDetails ? { dbWarning: dbErrorDetails } : {}),
-    });
+    return NextResponse.json(
+      {
+        success: true,
+        data: insertedData,
+        feedbackId: feedbackRecordId,
+        dbSaved,
+        emailSent,
+        smsSent,
+        ...(dbErrorDetails ? { dbWarning: dbErrorDetails } : {}),
+      },
+      { headers: NO_STORE_HEADERS }
+    );
   } catch (err: any) {
     console.error('[Feedback Flow Error]: Critical route error:', err);
     return NextResponse.json(
       { success: false, error: err.message || 'Internal server error' },
-      { status: 500 }
+      { status: 500, headers: NO_STORE_HEADERS }
     );
   }
 }
@@ -378,52 +511,147 @@ export async function GET(req: NextRequest) {
   try {
     const clerkAuth = await auth().catch(() => null);
     const { searchParams } = new URL(req.url);
-    const userId = searchParams.get('userId') || clerkAuth?.userId;
+    const queryUserId = (searchParams.get('userId') || '').trim();
+    const clerkUserId = (clerkAuth?.userId || '').trim();
 
-    if (!userId) {
-      return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
+    if (!clerkUserId && !queryUserId) {
+      return NextResponse.json(
+        { success: false, error: 'Unauthorized' },
+        { status: 401, headers: NO_STORE_HEADERS }
+      );
     }
 
     const supabaseAdmin = getAdminClient();
     if (!supabaseAdmin) {
-      return NextResponse.json({ success: true, feedback: [] });
+      return NextResponse.json({ success: true, feedback: [] }, { headers: NO_STORE_HEADERS });
     }
 
-    let feedback: any[] = [];
-    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    // Build deduplicated candidate owner IDs (both Supabase UUIDs and Clerk user_... IDs)
+    const rawIds = Array.from(new Set([clerkUserId, queryUserId].filter(Boolean)));
+    const uuidSet = new Set<string>();
+    const allIdSet = new Set<string>();
 
-    const candidateIds: string[] = [];
-    if (isUuid.test(userId)) candidateIds.push(userId);
+    for (const id of rawIds) {
+      allIdSet.add(id);
+      if (UUID_REGEX.test(id)) uuidSet.add(id);
 
-    try {
-      const { data: prof } = await supabaseAdmin
-        .from('profiles')
-        .select('id')
-        .eq('clerk_user_id', userId)
-        .maybeSingle();
-      if (prof?.id && isUuid.test(prof.id)) candidateIds.push(prof.id);
-    } catch {}
-
-    for (const candId of candidateIds) {
       try {
-        const { data } = await supabaseAdmin
+        const prof = await findProfileByAnyId(supabaseAdmin, id);
+        if (prof?.id) {
+          allIdSet.add(String(prof.id));
+          if (UUID_REGEX.test(String(prof.id))) uuidSet.add(String(prof.id));
+        }
+        if (prof?.clerk_user_id) {
+          allIdSet.add(String(prof.clerk_user_id));
+        }
+      } catch {
+        // ignore
+      }
+    }
+
+    // Fallback: resolve profile by authenticated Clerk user's email if no UUID found yet
+    if (uuidSet.size === 0 && clerkUserId) {
+      try {
+        const user = await currentUser();
+        const email = user?.primaryEmailAddress?.emailAddress?.trim();
+        if (email) {
+          const { data: profByEmail } = await supabaseAdmin
+            .from('profiles')
+            .select('id, clerk_user_id')
+            .eq('email', email)
+            .maybeSingle();
+          if (profByEmail?.id) {
+            allIdSet.add(String(profByEmail.id));
+            if (UUID_REGEX.test(String(profByEmail.id))) uuidSet.add(String(profByEmail.id));
+          }
+        }
+      } catch {
+        // ignore
+      }
+    }
+
+    const mergedMap = new Map<string, any>();
+
+    // 1. Query public.feedback across all resolved UUID owner IDs
+    for (const uid of Array.from(uuidSet)) {
+      try {
+        const { data, error } = await supabaseAdmin
           .from('feedback')
           .select('*')
-          .or(`user_id.eq.${candId},business_id.eq.${candId}`)
+          .or(`user_id.eq.${uid},business_id.eq.${uid}`)
           .order('created_at', { ascending: false });
-        if (data && data.length > 0) {
-          feedback = data;
-          break;
+
+        if (!error && Array.isArray(data)) {
+          data.forEach((row: any) => mergedMap.set(String(row.id), row));
+        } else if (error) {
+          // Fallback if business_id column doesn't exist on feedback
+          const { data: byUserOnly } = await supabaseAdmin
+            .from('feedback')
+            .select('*')
+            .eq('user_id', uid)
+            .order('created_at', { ascending: false });
+          if (Array.isArray(byUserOnly)) {
+            byUserOnly.forEach((row: any) => mergedMap.set(String(row.id), row));
+          }
         }
-      } catch {}
+      } catch {
+        // ignore
+      }
     }
 
-    return NextResponse.json({ success: true, feedback }, { status: 200 });
+    // 2. Also query public.review_invites for low-star / submitted private feedback rows
+    //    (covers records where feedback was stored on the invite row or via fallback)
+    for (const uid of Array.from(uuidSet)) {
+      try {
+        const { data: invRows } = await supabaseAdmin
+          .from('review_invites')
+          .select('*')
+          .eq('user_id', uid)
+          .order('created_at', { ascending: false });
+
+        if (Array.isArray(invRows)) {
+          invRows.forEach((inv: any) => {
+            const hasComment = Boolean(inv.feedback_text && String(inv.feedback_text).trim().length > 0);
+            const ratingVal = Number(inv.rating_received ?? inv.rating ?? 0);
+            const isLowStar = ratingVal >= 1 && ratingVal <= 3;
+            const isSubmitted = inv.status === 'feedback_submitted' || inv.resolution_status === 'needs_follow_up';
+
+            if (hasComment || isLowStar || isSubmitted) {
+              const key = String(inv.id);
+              if (!mergedMap.has(key)) {
+                mergedMap.set(key, {
+                  id: inv.id,
+                  user_id: inv.user_id,
+                  business_id: inv.business_id || inv.user_id,
+                  customer_name: inv.customer_name || 'Anonymous Customer',
+                  customer_phone: inv.customer_phone || '',
+                  customer_email: inv.customer_email || '',
+                  rating: isLowStar ? ratingVal : 3,
+                  rating_received: isLowStar ? ratingVal : 3,
+                  feedback_text: inv.feedback_text || '',
+                  status: inv.status === 'resolved' || inv.resolution_status === 'resolved' ? 'resolved' : 'unresolved',
+                  resolution_status: inv.resolution_status || 'needs_follow_up',
+                  notes: inv.notes || '',
+                  created_at: inv.review_received_at || inv.updated_at || inv.created_at || new Date().toISOString(),
+                });
+              }
+            }
+          });
+        }
+      } catch {
+        // ignore
+      }
+    }
+
+    const feedback = Array.from(mergedMap.values()).sort(
+      (a, b) =>
+        new Date(b.created_at || b.review_received_at || 0).getTime() -
+        new Date(a.created_at || a.review_received_at || 0).getTime()
+    );
+
+    return NextResponse.json({ success: true, feedback }, { status: 200, headers: NO_STORE_HEADERS });
   } catch (error: any) {
     console.warn('[FEEDBACK_GET_ERROR]', error);
-    return NextResponse.json({ success: true, feedback: [] }, { status: 200 });
+    return NextResponse.json({ success: true, feedback: [] }, { status: 200, headers: NO_STORE_HEADERS });
   }
 }
-
-
-
