@@ -180,10 +180,11 @@ export async function checkSubscriptionAccess(
 
   const subStatus = sub?.status ? String(sub.status).toLowerCase().trim() : null;
   const profilePlanStatus = profile?.plan_status ? String(profile.plan_status).toLowerCase().trim() : null;
+  const profileRole = profile?.role ? String(profile.role).toLowerCase().trim() : null;
   const profileIsPro = Boolean(profile?.is_pro);
 
-  // Explicit admin plan_status bypass
-  if (profilePlanStatus === 'admin') {
+  // Explicit admin role or plan_status bypass
+  if (profileRole === 'admin' || profilePlanStatus === 'admin') {
     return {
       hasActiveAccess: true,
       status: 'admin',

@@ -9,15 +9,21 @@ const isPublicRoute = createRouteMatcher([
 
 const isProtectedRoute = createRouteMatcher([
   '/dashboard(.*)',
+  '/admin(.*)',
+  '/api/admin(.*)',
   '/api/invites(.*)',
 ]);
 
 const isNoCacheRoute = createRouteMatcher([
   '/dashboard(.*)',
+  '/admin(.*)',
+  '/api/admin(.*)',
   '/api/invites(.*)',
   '/api/business(.*)',
   '/api/settings(.*)',
   '/api/reviews(.*)',
+  '/api/feedback(.*)',
+  '/api/profile(.*)',
   '/api/subscription(.*)',
   '/api/attribution(.*)',
 ]);
