@@ -3,48 +3,15 @@ export const fetchCache = 'force-no-store';
 export const revalidate = 0;
 
 import { NextResponse } from 'next/server';
-import {
-  requireAdminApi,
-  getAdminSupabaseClient,
-  ADMIN_NO_STORE_HEADERS,
-} from '@/lib/admin-auth';
+import { requireAdminApi, ADMIN_NO_STORE_HEADERS } from '@/lib/admin-auth';
+import { loadAdminDashboardData } from '@/lib/admin-data';
 
 export async function GET() {
   const guard = await requireAdminApi();
   if (!guard.ok) return guard.response;
 
-  const supabase = getAdminSupabaseClient();
-  if (!supabase) {
-    return NextResponse.json(
-      { success: false, error: 'Database admin client unavailable' },
-      { status: 500, headers: ADMIN_NO_STORE_HEADERS }
-    );
-  }
-
   try {
-    const [profilesRes, invitesCountRes, feedbackCountRes] = await Promise.all([
-      supabase
-        .from('profiles')
-        .select('id, clerk_user_id, email, full_name, business_name, role, plan_status, google_place_id, created_at')
-        .order('created_at', { ascending: false })
-        .limit(100),
-      supabase
-        .from('review_invites')
-        .select('id', { count: 'exact', head: true }),
-      supabase
-        .from('feedback')
-        .select('id', { count: 'exact', head: true })
-        .eq('status', 'unresolved'),
-    ]);
-
-    const users = profilesRes.data || [];
-    const activeSubscribers = users.filter((u: any) =>
-      ['active', 'trialing', 'pro'].includes(String(u.plan_status || '').toLowerCase())
-    ).length;
-    const connectedBusinesses = users.filter((u: any) =>
-      Boolean(u.google_place_id && !String(u.google_place_id).startsWith('demo_'))
-    ).length;
-
+    const data = await loadAdminDashboardData();
     return NextResponse.json(
       {
         success: true,
@@ -53,14 +20,7 @@ export async function GET() {
           email: guard.admin.email,
           source: guard.admin.source,
         },
-        metrics: {
-          totalUsers: users.length,
-          activeSubscribers,
-          connectedBusinesses,
-          totalInvites: invitesCountRes.count ?? 0,
-          unresolvedFeedback: feedbackCountRes.count ?? 0,
-        },
-        users,
+        ...data,
       },
       { headers: ADMIN_NO_STORE_HEADERS }
     );
