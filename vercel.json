@@ -11,10 +11,6 @@
     {
       "path": "/api/keep-alive",
       "schedule": "0 12 * * *"
-    },
-    {
-      "path": "/api/cron/reddit-scout",
-      "schedule": "0 13 * * *"
     }
   ]
 }
