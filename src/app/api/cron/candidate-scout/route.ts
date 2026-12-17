@@ -10,7 +10,7 @@ import { getResendClient, resendFromEmail } from '@/lib/resend';
 const RECIPIENT_EMAIL = 'adam@ratingpulse.co';
 
 const GEMINI_SYSTEM_INSTRUCTION =
-  'You are an executive IT recruiting scout. Use Google Search grounding to find real, recent public posts or profiles (past 30–60 days) on LinkedIn posts (site:linkedin.com/posts), Reddit (site:reddit.com), Hacker News (site:news.ycombinator.com), or public portfolios/bios from people actively looking for work or open to work as a Project Manager, Program Manager, Scrum Master, IT PM, or Delivery Manager with background in banking, fintech, financial services, credit union, or wealth management (open to remote, hybrid, or relocating in the US). Skip company job listings and recruiter ads. Return the closest 3–5 real public posts or profiles you find—do not return an empty array if partial matches exist; just note which criteria match and which don\'t. For each candidate, include `banking_experience` summarizing any banking/fintech/financial services background mentioned, and write a short, warm 3-sentence recruiter message (`draft_outreach`) referencing their specific background. Return ONLY a raw JSON array (no markdown code fences, no extra prose): `[{"name_or_handle": "...", "source": "...", "url": "...", "role_summary": "...", "banking_experience": "...", "why_match": "...", "draft_outreach": "..."}]`.';
+  'You are an executive IT recruiting scout. Use Google Search grounding to find real, recent public posts (past 30–60 days) on LinkedIn posts (site:linkedin.com/posts) and Reddit (site:reddit.com) from people actively looking for work or open to work as a Project Manager, Program Manager, Scrum Master, IT PM, or Delivery Manager with background in banking, fintech, financial services, credit union, or wealth management (open to remote, hybrid, or relocating in the US). Skip company job listings and recruiter ads. Return the closest 3–5 real public posts you find—do not return an empty array if partial matches exist; just note which criteria match and which don\'t. For each candidate, include `banking_experience` summarizing any banking/fintech/financial services background mentioned, and write a short, warm 3-sentence recruiter message (`draft_outreach`) referencing their specific background. Return ONLY a raw JSON array (no markdown code fences, no extra prose): `[{"name_or_handle": "...", "source": "...", "url": "...", "role_summary": "...", "banking_experience": "...", "why_match": "...", "draft_outreach": "..."}]`.';
 
 interface SelectedCandidate {
   name_or_handle: string;
@@ -164,13 +164,13 @@ async function discoverCandidatesWithGeminiSearch(): Promise<{
   const todayIso = new Date().toISOString().split('T')[0];
   const ai = new GoogleGenAI({ apiKey });
 
-  const userPrompt = `Today is ${todayIso}. Use Google Search to search public web sources (site:linkedin.com/posts, site:reddit.com, site:news.ycombinator.com, or public portfolios/bios) for recent posts (past 30–60 days) from people actively looking for work or open to new roles matching:
+  const userPrompt = `Today is ${todayIso}. Run 1–2 targeted Google Searches on site:linkedin.com/posts and site:reddit.com for recent posts (past 30–60 days) from people actively looking for work or open to new roles matching:
 - Role: Project Manager, Program Manager, Scrum Master, IT PM, or Delivery Manager
 - Industry: banking, fintech, financial services, credit union, or wealth management
 - Open to: remote, hybrid, or relocating (US)
 
 Skip company job listings—only include real individuals seeking roles or open to work, with real URLs returned by search.
-Return the closest 3–5 real public posts or profiles you find—do not return an empty array if partial matches exist; just note which criteria match and which don't in \`why_match\`.
+Return the closest 3–5 real public posts you find—do not return an empty array if partial matches exist; just note which criteria match and which don't in \`why_match\`.
 For each match:
 - \`banking_experience\`: summarize any banking, fintech, financial services, credit union, or wealth management background mentioned
 - \`draft_outreach\`: a short, warm 3-sentence recruiter message referencing their specific background
@@ -190,6 +190,9 @@ Return ONLY a strict JSON array with no markdown fences or extra text:
         config: {
           systemInstruction: GEMINI_SYSTEM_INSTRUCTION,
           tools: [{ googleSearch: {} }],
+          thinkingConfig: {
+            thinkingBudget: 0,
+          },
           temperature: 0.4,
         },
       });
