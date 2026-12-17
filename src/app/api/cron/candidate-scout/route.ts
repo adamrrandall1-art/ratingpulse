@@ -10,7 +10,7 @@ import { getResendClient, resendFromEmail } from '@/lib/resend';
 const RECIPIENT_EMAIL = 'adam@ratingpulse.co';
 
 const GEMINI_SYSTEM_INSTRUCTION =
-  'You are an executive IT recruiting scout. Use Google Search grounding to find real, recent public posts from the past 14 days on Reddit (site:reddit.com), LinkedIn posts (site:linkedin.com/posts), and Hacker News (site:news.ycombinator.com) from people actively looking for work as Remote (US) IT Project Managers (IT PM / Technical Project Manager / Program Manager), with a strong preference for candidates who have banking or financial services experience. Skip company job listings, recruiter ads, spam, or unrelated posts. Select the top 3 to 5 closest real candidate matches. For each candidate, include `banking_experience` summarizing any banking or financial services background mentioned in the post (or "None mentioned — strong IT PM match" if not explicitly stated), and write a short, warm 3-sentence recruiter message (`draft_outreach`) referencing their specific background. Return ONLY a raw JSON array (no markdown code fences, no extra prose): `[{"name_or_handle": "...", "source": "...", "url": "...", "role_summary": "...", "banking_experience": "...", "why_match": "...", "draft_outreach": "..."}]`.';
+  'You are an executive IT recruiting scout. Use Google Search grounding to find real, recent public posts or profiles (past 30–60 days) on LinkedIn posts (site:linkedin.com/posts), Reddit (site:reddit.com), Hacker News (site:news.ycombinator.com), or public portfolios/bios from people actively looking for work or open to work as a Project Manager, Program Manager, Scrum Master, IT PM, or Delivery Manager with background in banking, fintech, financial services, credit union, or wealth management (open to remote, hybrid, or relocating in the US). Skip company job listings and recruiter ads. Return the closest 3–5 real public posts or profiles you find—do not return an empty array if partial matches exist; just note which criteria match and which don\'t. For each candidate, include `banking_experience` summarizing any banking/fintech/financial services background mentioned, and write a short, warm 3-sentence recruiter message (`draft_outreach`) referencing their specific background. Return ONLY a raw JSON array (no markdown code fences, no extra prose): `[{"name_or_handle": "...", "source": "...", "url": "...", "role_summary": "...", "banking_experience": "...", "why_match": "...", "draft_outreach": "..."}]`.';
 
 interface SelectedCandidate {
   name_or_handle: string;
@@ -118,7 +118,7 @@ function buildDigestHtml(candidates: SelectedCandidate[]): string {
                 ${candidates.length} Remote (US) IT PM ${candidates.length === 1 ? 'Candidate' : 'Candidates'} — Banking Preferred
               </h1>
               <p style="margin: 8px 0 0 0; font-size: 13px; color: #dbeafe; line-height: 1.5;">
-                Discovered via Gemini with Google Search grounding from public Reddit, LinkedIn, and Hacker News posts over the past 14 days.
+                Discovered via Gemini with Google Search grounding from recent public LinkedIn, Reddit, Hacker News, and portfolio posts (past 30–60 days).
               </p>
             </td>
           </tr>
@@ -147,7 +147,10 @@ function extractJsonArray(rawText: string): any[] {
   }
 }
 
-async function discoverCandidatesWithGeminiSearch(): Promise<SelectedCandidate[]> {
+async function discoverCandidatesWithGeminiSearch(): Promise<{
+  candidates: SelectedCandidate[];
+  rawLength: number;
+}> {
   const apiKey =
     process.env.GEMINI_API_KEY ||
     process.env.GOOGLE_API_KEY ||
@@ -161,22 +164,22 @@ async function discoverCandidatesWithGeminiSearch(): Promise<SelectedCandidate[]
   const todayIso = new Date().toISOString().split('T')[0];
   const ai = new GoogleGenAI({ apiKey });
 
-  const userPrompt = `Today is ${todayIso}. Use Google Search to search public web sources (site:reddit.com, site:linkedin.com/posts, site:news.ycombinator.com) for people actively looking for work in the past 14 days matching:
-- Target role: IT Project Manager (IT PM / Technical Project Manager / Program Manager)
-- Location: Remote (US)
-- Preferred background: Banking or financial services experience
+  const userPrompt = `Today is ${todayIso}. Use Google Search to search public web sources (site:linkedin.com/posts, site:reddit.com, site:news.ycombinator.com, or public portfolios/bios) for recent posts (past 30–60 days) from people actively looking for work or open to new roles matching:
+- Role: Project Manager, Program Manager, Scrum Master, IT PM, or Delivery Manager
+- Industry: banking, fintech, financial services, credit union, or wealth management
+- Open to: remote, hybrid, or relocating (US)
 
-Skip job postings from companies hiring—only include real individuals actively seeking a role or open to work, with real URLs returned by search.
-Select the top 3 to 5 closest matches (prioritizing candidates with banking/financial services experience, and including strong Remote US IT PM candidates if fewer than 5 explicitly mention banking). For each match:
-- \`banking_experience\`: summarize any banking or financial services background mentioned in the post
+Skip company job listings—only include real individuals seeking roles or open to work, with real URLs returned by search.
+Return the closest 3–5 real public posts or profiles you find—do not return an empty array if partial matches exist; just note which criteria match and which don't in \`why_match\`.
+For each match:
+- \`banking_experience\`: summarize any banking, fintech, financial services, credit union, or wealth management background mentioned
 - \`draft_outreach\`: a short, warm 3-sentence recruiter message referencing their specific background
 
 Return ONLY a strict JSON array with no markdown fences or extra text:
-[{ "name_or_handle": string, "source": string, "url": string, "role_summary": string, "banking_experience": string, "why_match": string, "draft_outreach": string }]
-If no genuinely relevant recent candidates are found, return [].`;
+[{ "name_or_handle": string, "source": string, "url": string, "role_summary": string, "banking_experience": string, "why_match": string, "draft_outreach": string }]`;
 
   const modelsToTry = ['gemini-3.8-flash', 'gemini-2.5-flash'];
-  let rawText = '[]';
+  let rawText = '';
   let lastError: any = null;
 
   for (const model of modelsToTry) {
@@ -190,7 +193,7 @@ If no genuinely relevant recent candidates are found, return [].`;
           temperature: 0.4,
         },
       });
-      rawText = (response.text || '').trim() || '[]';
+      rawText = (response.text || '').trim();
       lastError = null;
       break;
     } catch (err: any) {
@@ -207,6 +210,8 @@ If no genuinely relevant recent candidates are found, return [].`;
   if (lastError) {
     throw lastError;
   }
+
+  console.log('[CandidateScout] Raw:', rawText);
 
   const parsed = extractJsonArray(rawText);
 
@@ -247,7 +252,7 @@ If no genuinely relevant recent candidates are found, return [].`;
     if (candidates.length >= 5) break;
   }
 
-  return candidates;
+  return { candidates, rawLength: rawText.length };
 }
 
 export async function GET(request: NextRequest) {
@@ -261,10 +266,11 @@ export async function GET(request: NextRequest) {
 
   try {
     // 2. Discover & filter top 3–5 matching candidates via Gemini with Google Search grounding
-    const selectedCandidates = await discoverCandidatesWithGeminiSearch();
+    const { candidates: selectedCandidates, rawLength } =
+      await discoverCandidatesWithGeminiSearch();
 
     if (selectedCandidates.length === 0) {
-      return NextResponse.json({ status: 'ok', found: 0 });
+      return NextResponse.json({ status: 'ok', found: 0, rawLength });
     }
 
     // 3. Send single HTML digest email via existing Resend client
@@ -294,7 +300,7 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    return NextResponse.json({ status: 'ok', found: selectedCandidates.length });
+    return NextResponse.json({ status: 'ok', found: selectedCandidates.length, rawLength });
   } catch (error: any) {
     console.error('[CandidateScout] Unexpected error:', error);
     return NextResponse.json(
