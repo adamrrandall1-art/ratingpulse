@@ -165,7 +165,7 @@ Return ONLY a strict JSON array with no markdown fences or extra text:
 [{ "title": string, "subreddit": string, "url": string, "why_relevant": string, "draft_reply": string }]
 If no genuinely relevant recent posts are found, return [].`;
 
-  const modelsToTry = ['gemini-2.5-flash', 'gemini-2.0-flash'];
+  const modelsToTry = ['gemini-3.8-flash', 'gemini-2.5-flash'];
   let rawText = '[]';
   let lastError: any = null;
 
