@@ -3,6 +3,7 @@ export const fetchCache = 'force-no-store';
 export const revalidate = 0;
 
 import { NextRequest, NextResponse } from 'next/server';
+import { GoogleGenAI } from '@google/genai';
 import { getResendClient, resendFromEmail } from '@/lib/resend';
 
 const RECIPIENT_EMAIL = 'adam@ratingpulse.co';
@@ -125,30 +126,14 @@ function buildDigestHtml(leads: SelectedRedditLead[]): string {
 }
 
 function extractJsonArray(rawText: string): any[] {
-  const stripped = rawText
-    .replace(/^```(?:json)?\s*/i, '')
-    .replace(/\s*```$/i, '')
-    .trim();
-
+  const match = rawText.match(/\[[\s\S]*\]/);
+  if (!match) return [];
   try {
-    const direct = JSON.parse(stripped);
-    if (Array.isArray(direct)) return direct;
+    const parsed = JSON.parse(match[0]);
+    return Array.isArray(parsed) ? parsed : [];
   } catch {
-    // Fallback: extract the first JSON array substring from the response
+    return [];
   }
-
-  const start = stripped.indexOf('[');
-  const end = stripped.lastIndexOf(']');
-  if (start !== -1 && end > start) {
-    try {
-      const sliced = JSON.parse(stripped.slice(start, end + 1));
-      if (Array.isArray(sliced)) return sliced;
-    } catch {
-      // fall through
-    }
-  }
-
-  return [];
 }
 
 async function discoverLeadsWithGeminiSearch(): Promise<SelectedRedditLead[]> {
@@ -163,8 +148,7 @@ async function discoverLeadsWithGeminiSearch(): Promise<SelectedRedditLead[]> {
   }
 
   const todayIso = new Date().toISOString().split('T')[0];
-  const model = 'gemini-2.5-flash';
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const ai = new GoogleGenAI({ apiKey });
 
   const userPrompt = `Today is ${todayIso}. Use Google Search to search site:reddit.com for recent Reddit posts from the past 7 days in these local business and SEO subreddits:
 r/smallbusiness, r/sweatystartup, r/Contractor, r/landscaping, r/HVAC, r/AutoDetailing, r/restaurantowners, r/localseo, r/GoogleMyBusiness.
@@ -181,37 +165,38 @@ Return ONLY a strict JSON array with no markdown fences or extra text:
 [{ "title": string, "subreddit": string, "url": string, "why_relevant": string, "draft_reply": string }]
 If no genuinely relevant recent posts are found, return [].`;
 
-  const response = await fetch(endpoint, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      systemInstruction: {
-        parts: [{ text: GEMINI_SYSTEM_INSTRUCTION }],
-      },
-      contents: [
-        {
-          role: 'user',
-          parts: [{ text: userPrompt }],
-        },
-      ],
-      tools: [{ googleSearch: {} }],
-      generationConfig: {
-        temperature: 0.4,
-      },
-    }),
-  });
+  const modelsToTry = ['gemini-2.5-flash', 'gemini-2.0-flash'];
+  let rawText = '[]';
+  let lastError: any = null;
 
-  if (!response.ok) {
-    const errText = await response.text().catch(() => '');
-    throw new Error(`Gemini API error (${response.status}): ${errText.slice(0, 300)}`);
+  for (const model of modelsToTry) {
+    try {
+      const response = await ai.models.generateContent({
+        model,
+        contents: userPrompt,
+        config: {
+          systemInstruction: GEMINI_SYSTEM_INSTRUCTION,
+          tools: [{ googleSearch: {} }],
+          temperature: 0.4,
+        },
+      });
+      rawText = (response.text || '').trim() || '[]';
+      lastError = null;
+      break;
+    } catch (err: any) {
+      lastError = err;
+      const msg = String(err?.message || '');
+      if (msg.includes('404') || msg.includes('NOT_FOUND')) {
+        console.warn(`[RedditScout] Model ${model} returned 404, trying fallback...`);
+        continue;
+      }
+      throw err;
+    }
   }
 
-  const data = await response.json();
-  const rawText: string =
-    data?.candidates?.[0]?.content?.parts
-      ?.map((p: { text?: string }) => p.text || '')
-      .join('')
-      .trim() || '[]';
+  if (lastError) {
+    throw lastError;
+  }
 
   const parsed = extractJsonArray(rawText);
 
@@ -301,10 +286,10 @@ export async function GET(request: NextRequest) {
     }
 
     return NextResponse.json({ status: 'ok', found: selectedPosts.length });
-  } catch (err: any) {
-    console.error('[RedditScout] Unexpected error:', err);
+  } catch (error: any) {
+    console.error('[RedditScout] Unexpected error:', error);
     return NextResponse.json(
-      { status: 'error', error: err?.message || 'Internal server error' },
+      { status: 'error', message: error?.message || 'Internal server error' },
       { status: 500 }
     );
   }
