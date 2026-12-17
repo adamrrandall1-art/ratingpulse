@@ -5,10 +5,10 @@ export const revalidate = 0;
 import { NextRequest, NextResponse } from 'next/server';
 import { getResendClient, resendFromEmail } from '@/lib/resend';
 
-const REDDIT_FEEDS = [
-  'https://www.reddit.com/r/sweatystartup+smallbusiness+Contractor+landscaping+HVAC+AutoDetailing+restaurantowners/search.rss?q=%22google+review%22+OR+%221+star%22+OR+%22fake+review%22&restrict_sr=1&sort=new&t=week',
-  'https://www.reddit.com/r/localseo+GoogleMyBusiness+SEO/search.rss?q=%22get+more+reviews%22+OR+%22birdeye%22+OR+%22podium%22+OR+%22review+reply%22&restrict_sr=1&sort=new&t=week',
-] as const;
+const PULLPUSH_ENDPOINT = 'https://api.pullpush.io/reddit/search/submission/';
+const TARGET_SUBREDDITS =
+  'smallbusiness,sweatystartup,Contractor,landscaping,HVAC,AutoDetailing,restaurantowners,localseo,GoogleMyBusiness';
+const SEARCH_KEYWORDS = ['google review', '1 star review', 'birdeye', 'podium'] as const;
 
 const RECIPIENT_EMAIL = 'adam@ratingpulse.co';
 const MAX_AGE_MS = 72 * 60 * 60 * 1000; // 72 hours
@@ -33,89 +33,33 @@ interface SelectedRedditLead {
   draft_reply: string;
 }
 
-function decodeXmlEntities(input: string): string {
-  return input
-    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;|&apos;/g, "'")
-    .replace(/&#(\d+);/g, (_, dec) => String.fromCharCode(Number(dec)))
-    .replace(/&#x([0-9a-fA-F]+);/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
-}
-
-function stripHtmlToPlainText(input: string, maxLength = 500): string {
-  const decoded = decodeXmlEntities(input);
-  const plain = decoded
-    .replace(/<[^>]*>/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-  if (plain.length <= maxLength) return plain;
-  return `${plain.slice(0, maxLength - 3).trim()}...`;
-}
-
-function extractTagContent(block: string, tagName: string): string {
-  const regex = new RegExp(`<${tagName}(?:\\s[^>]*)?>([\\s\\S]*?)<\\/${tagName}>`, 'i');
-  const match = block.match(regex);
-  return match ? match[1].trim() : '';
-}
-
-function extractSubreddit(block: string, link: string): string {
-  const categoryMatch = block.match(/<category[^>]*term=["']([^"']+)["'][^>]*\/?>/i);
-  if (categoryMatch?.[1]) return categoryMatch[1].replace(/^r\//i, '');
-
-  const urlMatch = link.match(/reddit\.com\/r\/([^/?#]+)/i);
-  if (urlMatch?.[1]) return urlMatch[1];
-
-  return 'reddit';
-}
-
-function parseRedditFeedXml(xml: string): RedditCandidatePost[] {
+function mapPullpushSubmissions(items: any[]): RedditCandidatePost[] {
   const posts: RedditCandidatePost[] = [];
 
-  // Reddit search.rss returns Atom (<entry>), but also handle standard RSS (<item>) as fallback
-  const entryMatches = xml.match(/<entry\b[\s\S]*?<\/entry>/gi) || [];
-  const itemMatches = entryMatches.length > 0 ? entryMatches : xml.match(/<item\b[\s\S]*?<\/item>/gi) || [];
-
-  for (const block of itemMatches) {
-    const rawTitle = extractTagContent(block, 'title');
-    const title = stripHtmlToPlainText(rawTitle, 240);
-
-    let link = '';
-    const atomLinkMatch = block.match(/<link[^>]*href=["']([^"']+)["'][^>]*\/?>/i);
-    if (atomLinkMatch?.[1]) {
-      link = decodeXmlEntities(atomLinkMatch[1]).trim();
-    } else {
-      link = decodeXmlEntities(extractTagContent(block, 'link')).trim();
-    }
+  for (const item of items) {
+    if (!item || typeof item !== 'object') continue;
+    const title = String(item.title || '').trim();
+    const permalink = typeof item.permalink === 'string' ? item.permalink.trim() : '';
+    const link = permalink
+      ? `https://www.reddit.com${permalink.startsWith('/') ? permalink : `/${permalink}`}`
+      : String(item.full_link || item.url || '').trim();
 
     if (!title || !link) continue;
 
-    const authorBlock = extractTagContent(block, 'author');
-    const authorName = extractTagContent(authorBlock, 'name') || authorBlock;
-    const author = stripHtmlToPlainText(authorName, 80) || 'unknown';
-
+    const createdUtc = Number(item.created_utc);
     const pubDate =
-      decodeXmlEntities(
-        extractTagContent(block, 'published') ||
-          extractTagContent(block, 'updated') ||
-          extractTagContent(block, 'pubDate')
-      ).trim();
+      Number.isFinite(createdUtc) && createdUtc > 0
+        ? new Date(createdUtc * 1000).toISOString()
+        : '';
 
-    const rawContent =
-      extractTagContent(block, 'content') ||
-      extractTagContent(block, 'summary') ||
-      extractTagContent(block, 'description');
-    const content = stripHtmlToPlainText(rawContent, 500);
-
-    const subreddit = extractSubreddit(block, link);
+    const rawSelftext = typeof item.selftext === 'string' ? item.selftext : '';
+    const content = rawSelftext.replace(/\s+/g, ' ').trim().slice(0, 500);
 
     posts.push({
       title,
       link,
-      author,
-      subreddit,
+      subreddit: String(item.subreddit || 'reddit').trim(),
+      author: String(item.author || 'unknown').trim(),
       pubDate,
       content,
     });
@@ -320,7 +264,10 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    // 2. Fetch public Reddit RSS feeds gracefully per feed
+    // 2. Query Pullpush public Reddit search JSON API gracefully per keyword batch
+    const now = Date.now();
+    const afterUnix = Math.floor((now - MAX_AGE_MS) / 1000);
+
     const feedStatuses: Array<{
       url: string;
       httpStatus: number | null;
@@ -328,19 +275,31 @@ export async function GET(request: NextRequest) {
       error: string | null;
     }> = [];
 
+    const feedUrls = SEARCH_KEYWORDS.map((keyword) => {
+      const params = new URLSearchParams({
+        q: keyword,
+        subreddit: TARGET_SUBREDDITS,
+        size: '25',
+        sort: 'desc',
+        sort_type: 'created_utc',
+        after: String(afterUnix),
+      });
+      return `${PULLPUSH_ENDPOINT}?${params.toString()}`;
+    });
+
     const feedResults = await Promise.all(
-      REDDIT_FEEDS.map(async (feedUrl) => {
+      feedUrls.map(async (feedUrl) => {
         try {
           const res = await fetch(feedUrl, {
             headers: {
-              'User-Agent': 'RatingPulseScout/1.0 (read-only RSS digest)',
-              Accept: 'application/atom+xml, application/rss+xml, application/xml, text/xml',
+              'User-Agent': 'RatingPulseScout/1.0 (read-only digest)',
+              Accept: 'application/json',
             },
             cache: 'no-store',
           });
 
           if (!res.ok) {
-            console.warn(`[RedditScout] Feed returned HTTP ${res.status}:`, feedUrl);
+            console.warn(`[RedditScout] Pullpush returned HTTP ${res.status}:`, feedUrl);
             feedStatuses.push({
               url: feedUrl,
               httpStatus: res.status,
@@ -350,8 +309,9 @@ export async function GET(request: NextRequest) {
             return [] as RedditCandidatePost[];
           }
 
-          const xml = await res.text();
-          const parsed = parseRedditFeedXml(xml);
+          const json = await res.json();
+          const rawItems = Array.isArray(json?.data) ? json.data : [];
+          const parsed = mapPullpushSubmissions(rawItems);
           feedStatuses.push({
             url: feedUrl,
             httpStatus: res.status,
@@ -360,7 +320,7 @@ export async function GET(request: NextRequest) {
           });
           return parsed;
         } catch (fetchErr: any) {
-          console.warn('[RedditScout] Feed fetch failed gracefully:', fetchErr);
+          console.warn('[RedditScout] Pullpush fetch failed gracefully:', fetchErr);
           feedStatuses.push({
             url: feedUrl,
             httpStatus: null,
@@ -375,7 +335,6 @@ export async function GET(request: NextRequest) {
     const allPosts: RedditCandidatePost[] = feedResults.flat();
 
     // 3. Deduplicate by link and filter to the last 72 hours
-    const now = Date.now();
     const seenLinks = new Set<string>();
     const recentCandidates: RedditCandidatePost[] = [];
 
