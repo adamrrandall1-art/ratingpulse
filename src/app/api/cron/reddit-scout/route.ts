@@ -6,12 +6,12 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getResendClient, resendFromEmail } from '@/lib/resend';
 
 const REDDIT_FEEDS = [
-  'https://www.reddit.com/r/sweatystartup+smallbusiness+Contractor+landscaping+HVAC+AutoDetailing+restaurantowners/search.rss?q=%22google+review%22+OR+%221+star%22+OR+%22fake+review%22&restrict_sr=1&sort=new&t=day',
-  'https://www.reddit.com/r/localseo+GoogleMyBusiness+SEO/search.rss?q=%22get+more+reviews%22+OR+%22birdeye%22+OR+%22podium%22+OR+%22review+reply%22&restrict_sr=1&sort=new&t=day',
+  'https://www.reddit.com/r/sweatystartup+smallbusiness+Contractor+landscaping+HVAC+AutoDetailing+restaurantowners/search.rss?q=%22google+review%22+OR+%221+star%22+OR+%22fake+review%22&restrict_sr=1&sort=new&t=week',
+  'https://www.reddit.com/r/localseo+GoogleMyBusiness+SEO/search.rss?q=%22get+more+reviews%22+OR+%22birdeye%22+OR+%22podium%22+OR+%22review+reply%22&restrict_sr=1&sort=new&t=week',
 ] as const;
 
 const RECIPIENT_EMAIL = 'adam@ratingpulse.co';
-const MAX_AGE_MS = 36 * 60 * 60 * 1000; // 36 hours
+const MAX_AGE_MS = 72 * 60 * 60 * 1000; // 72 hours
 
 const GEMINI_SYSTEM_INSTRUCTION =
   'You are a growth scout for RatingPulse (ratingpulse.co), a $25/month (14-day free trial) Google review management SaaS for local businesses that automates SMS review invites, 1-star alerts, and AI-drafted replies. Select the top 3 to 5 most relevant Reddit posts where a local business owner is genuinely asking for help or venting about Google reviews, fake/negative reviews, or expensive competitors like Podium/Birdeye. Skip spam, self-promotion, or unrelated posts. For each selected post, write a short, plain-English, genuinely helpful Reddit comment draft (3–5 sentences) that answers their actual question or validates their frustration FIRST. Only mention RatingPulse naturally in 1 brief sentence at the end IF it directly solves their issue—never sound like an ad or a bot. Return strict JSON array: `[{ title, subreddit, url, why_relevant, draft_reply }]`.';
@@ -212,7 +212,7 @@ function buildDigestHtml(leads: SelectedRedditLead[]): string {
                 ${leads.length} Warm Local Business ${leads.length === 1 ? 'Lead' : 'Leads'} Found Today
               </h1>
               <p style="margin: 8px 0 0 0; font-size: 13px; color: #dbeafe; line-height: 1.5;">
-                Filtered by Gemini from public Reddit feeds over the past 24 hours with value-first reply drafts ready to review and post manually.
+                Filtered by Gemini from public Reddit feeds over the past 72 hours with value-first reply drafts ready to review and post manually.
               </p>
             </td>
           </tr>
@@ -256,7 +256,7 @@ async function selectLeadsWithGemini(candidates: RedditCandidatePost[]): Promise
           role: 'user',
           parts: [
             {
-              text: `Here are the candidate Reddit posts from the past 24-36 hours as JSON:\n\n${JSON.stringify(
+              text: `Here are the candidate Reddit posts from the past 72 hours as JSON:\n\n${JSON.stringify(
                 candidates.slice(0, 40)
               )}\n\nReturn ONLY a strict JSON array of 0 to 5 selected items matching: [{ "title": string, "subreddit": string, "url": string, "why_relevant": string, "draft_reply": string }]. If none are genuinely relevant, return [].`,
             },
@@ -350,7 +350,7 @@ export async function GET(request: NextRequest) {
       }
     }
 
-    // 3. Deduplicate by link and filter to the last 36 hours
+    // 3. Deduplicate by link and filter to the last 72 hours
     const now = Date.now();
     const seenLinks = new Set<string>();
     const recentCandidates: RedditCandidatePost[] = [];
