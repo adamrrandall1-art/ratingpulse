@@ -321,34 +321,58 @@ export async function GET(request: NextRequest) {
 
   try {
     // 2. Fetch public Reddit RSS feeds gracefully per feed
-    const feedResults = await Promise.allSettled(
-      REDDIT_FEEDS.map(async (feedUrl) => {
-        const res = await fetch(feedUrl, {
-          headers: {
-            'User-Agent': 'RatingPulseScout/1.0 (read-only RSS digest)',
-            Accept: 'application/atom+xml, application/rss+xml, application/xml, text/xml',
-          },
-          cache: 'no-store',
-        });
+    const feedStatuses: Array<{
+      url: string;
+      httpStatus: number | null;
+      rawEntriesCount: number;
+      error: string | null;
+    }> = [];
 
-        if (!res.ok) {
-          console.warn(`[RedditScout] Feed returned HTTP ${res.status}:`, feedUrl);
+    const feedResults = await Promise.all(
+      REDDIT_FEEDS.map(async (feedUrl) => {
+        try {
+          const res = await fetch(feedUrl, {
+            headers: {
+              'User-Agent': 'RatingPulseScout/1.0 (read-only RSS digest)',
+              Accept: 'application/atom+xml, application/rss+xml, application/xml, text/xml',
+            },
+            cache: 'no-store',
+          });
+
+          if (!res.ok) {
+            console.warn(`[RedditScout] Feed returned HTTP ${res.status}:`, feedUrl);
+            feedStatuses.push({
+              url: feedUrl,
+              httpStatus: res.status,
+              rawEntriesCount: 0,
+              error: `HTTP ${res.status}`,
+            });
+            return [] as RedditCandidatePost[];
+          }
+
+          const xml = await res.text();
+          const parsed = parseRedditFeedXml(xml);
+          feedStatuses.push({
+            url: feedUrl,
+            httpStatus: res.status,
+            rawEntriesCount: parsed.length,
+            error: null,
+          });
+          return parsed;
+        } catch (fetchErr: any) {
+          console.warn('[RedditScout] Feed fetch failed gracefully:', fetchErr);
+          feedStatuses.push({
+            url: feedUrl,
+            httpStatus: null,
+            rawEntriesCount: 0,
+            error: fetchErr?.message || 'Fetch error',
+          });
           return [] as RedditCandidatePost[];
         }
-
-        const xml = await res.text();
-        return parseRedditFeedXml(xml);
       })
     );
 
-    const allPosts: RedditCandidatePost[] = [];
-    for (const result of feedResults) {
-      if (result.status === 'fulfilled') {
-        allPosts.push(...result.value);
-      } else {
-        console.warn('[RedditScout] Feed fetch failed gracefully:', result.reason);
-      }
-    }
+    const allPosts: RedditCandidatePost[] = feedResults.flat();
 
     // 3. Deduplicate by link and filter to the last 72 hours
     const now = Date.now();
@@ -370,15 +394,30 @@ export async function GET(request: NextRequest) {
       recentCandidates.push(post);
     }
 
+    const afterDateFilterCount = recentCandidates.length;
+    const geminiInputCount = Math.min(afterDateFilterCount, 40);
+
     if (recentCandidates.length === 0) {
-      return NextResponse.json({ status: 'ok', found: 0 });
+      return NextResponse.json({
+        status: 'ok',
+        found: 0,
+        feedStatuses,
+        afterDateFilterCount,
+        geminiInputCount: 0,
+      });
     }
 
     // 4. Filter top 3–5 relevant threads & draft replies via Gemini
     const selectedPosts = await selectLeadsWithGemini(recentCandidates);
 
     if (selectedPosts.length === 0) {
-      return NextResponse.json({ status: 'ok', found: 0 });
+      return NextResponse.json({
+        status: 'ok',
+        found: 0,
+        feedStatuses,
+        afterDateFilterCount,
+        geminiInputCount,
+      });
     }
 
     // 5. Send single HTML digest email via existing Resend client
@@ -408,7 +447,13 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    return NextResponse.json({ status: 'ok', found: selectedPosts.length });
+    return NextResponse.json({
+      status: 'ok',
+      found: selectedPosts.length,
+      feedStatuses,
+      afterDateFilterCount,
+      geminiInputCount,
+    });
   } catch (err: any) {
     console.error('[RedditScout] Unexpected error:', err);
     return NextResponse.json(
