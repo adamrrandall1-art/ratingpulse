@@ -10,14 +10,14 @@ import { getResendClient, resendFromEmail } from '@/lib/resend';
 const RECIPIENT_EMAIL = 'adam@ratingpulse.co';
 
 const GEMINI_SYSTEM_INSTRUCTION =
-  'You are an executive IT recruiting scout. Use Google Search grounding to find real, recent public posts from the past 14 days on Reddit (site:reddit.com), LinkedIn posts (site:linkedin.com/posts), and Hacker News (site:news.ycombinator.com) from people actively looking for work as Remote (US) IT Project Managers (IT PM / Technical Project Manager / Program Manager) who have banking or financial services experience and hands-on experience creating, owning, or managing project budgets (CapEx/OpEx, forecasting, variance tracking). Skip company job listings, recruiter ads, spam, or unrelated posts. Select the top 3 to 5 closest real candidate matches. For each candidate, include `banking_and_budget_evidence` quoting or summarizing their banking/financial services and budget experience from the post, and write a short, warm 3-sentence recruiter message (`draft_outreach`) referencing their specific background. Return ONLY a raw JSON array (no markdown code fences, no extra prose): `[{"name_or_handle": "...", "source": "...", "url": "...", "role_summary": "...", "banking_and_budget_evidence": "...", "why_match": "...", "draft_outreach": "..."}]`.';
+  'You are an executive IT recruiting scout. Use Google Search grounding to find real, recent public posts from the past 14 days on Reddit (site:reddit.com), LinkedIn posts (site:linkedin.com/posts), and Hacker News (site:news.ycombinator.com) from people actively looking for work as Remote (US) IT Project Managers (IT PM / Technical Project Manager / Program Manager), with a strong preference for candidates who have banking or financial services experience. Skip company job listings, recruiter ads, spam, or unrelated posts. Select the top 3 to 5 closest real candidate matches. For each candidate, include `banking_experience` summarizing any banking or financial services background mentioned in the post (or "None mentioned — strong IT PM match" if not explicitly stated), and write a short, warm 3-sentence recruiter message (`draft_outreach`) referencing their specific background. Return ONLY a raw JSON array (no markdown code fences, no extra prose): `[{"name_or_handle": "...", "source": "...", "url": "...", "role_summary": "...", "banking_experience": "...", "why_match": "...", "draft_outreach": "..."}]`.';
 
 interface SelectedCandidate {
   name_or_handle: string;
   source: string;
   url: string;
   role_summary: string;
-  banking_and_budget_evidence: string;
+  banking_experience: string;
   why_match: string;
   draft_outreach: string;
 }
@@ -45,7 +45,7 @@ function buildDigestHtml(candidates: SelectedCandidate[]): string {
       const safeSource = escapeHtml(candidate.source || 'Web');
       const safeUrl = escapeHtml(candidate.url);
       const safeRole = escapeHtml(candidate.role_summary);
-      const safeEvidence = escapeHtml(candidate.banking_and_budget_evidence);
+      const safeBanking = escapeHtml(candidate.banking_experience);
       const safeWhy = escapeHtml(candidate.why_match);
       const safeOutreach = escapeHtml(candidate.draft_outreach).replace(/\n/g, '<br />');
 
@@ -72,7 +72,7 @@ function buildDigestHtml(candidates: SelectedCandidate[]): string {
                     <strong style="color: #0f172a;">Role Summary:</strong> ${safeRole}
                   </p>
                   <p style="margin: 0 0 8px 0; font-size: 13px; line-height: 1.5; color: #1e3a8a; background-color: #eff6ff; border: 1px solid #dbeafe; border-radius: 8px; padding: 10px 12px;">
-                    <strong style="color: #1d4ed8;">Banking &amp; Budget Evidence:</strong> ${safeEvidence}
+                    <strong style="color: #1d4ed8;">Banking / Financial Services Experience:</strong> ${safeBanking}
                   </p>
                   <p style="margin: 0 0 12px 0; font-size: 13px; line-height: 1.5; color: #475569;">
                     <strong style="color: #0f172a;">Why it matched:</strong> ${safeWhy}
@@ -115,7 +115,7 @@ function buildDigestHtml(candidates: SelectedCandidate[]): string {
                 Daily Candidate Scout (Test) &bull; ${escapeHtml(dateLabel)}
               </div>
               <h1 style="margin: 0; font-size: 22px; font-weight: 800; color: #ffffff; line-height: 1.25;">
-                ${candidates.length} Remote (US) IT PM ${candidates.length === 1 ? 'Candidate' : 'Candidates'} — Banking &amp; Budgets
+                ${candidates.length} Remote (US) IT PM ${candidates.length === 1 ? 'Candidate' : 'Candidates'} — Banking Preferred
               </h1>
               <p style="margin: 8px 0 0 0; font-size: 13px; color: #dbeafe; line-height: 1.5;">
                 Discovered via Gemini with Google Search grounding from public Reddit, LinkedIn, and Hacker News posts over the past 14 days.
@@ -164,16 +164,15 @@ async function discoverCandidatesWithGeminiSearch(): Promise<SelectedCandidate[]
   const userPrompt = `Today is ${todayIso}. Use Google Search to search public web sources (site:reddit.com, site:linkedin.com/posts, site:news.ycombinator.com) for people actively looking for work in the past 14 days matching:
 - Target role: IT Project Manager (IT PM / Technical Project Manager / Program Manager)
 - Location: Remote (US)
-- Must-have background: Banking or financial services experience
-- Key skill: Creating, owning, or managing project budgets (CapEx/OpEx, forecasting, variance tracking)
+- Preferred background: Banking or financial services experience
 
 Skip job postings from companies hiring—only include real individuals actively seeking a role or open to work, with real URLs returned by search.
-Select the top 3 to 5 closest matches. For each match:
-- \`banking_and_budget_evidence\`: quote or summarize their banking/financial services and project budget experience from the post
+Select the top 3 to 5 closest matches (prioritizing candidates with banking/financial services experience, and including strong Remote US IT PM candidates if fewer than 5 explicitly mention banking). For each match:
+- \`banking_experience\`: summarize any banking or financial services background mentioned in the post
 - \`draft_outreach\`: a short, warm 3-sentence recruiter message referencing their specific background
 
 Return ONLY a strict JSON array with no markdown fences or extra text:
-[{ "name_or_handle": string, "source": string, "url": string, "role_summary": string, "banking_and_budget_evidence": string, "why_match": string, "draft_outreach": string }]
+[{ "name_or_handle": string, "source": string, "url": string, "role_summary": string, "banking_experience": string, "why_match": string, "draft_outreach": string }]
 If no genuinely relevant recent candidates are found, return [].`;
 
   const modelsToTry = ['gemini-3.8-flash', 'gemini-2.5-flash'];
@@ -238,10 +237,10 @@ If no genuinely relevant recent candidates are found, return [].`;
       source: String(item.source || 'Web').trim(),
       url,
       role_summary: String(item.role_summary || 'IT Project Manager').trim(),
-      banking_and_budget_evidence: String(
-        item.banking_and_budget_evidence || 'Banking / financial services & budget management background.'
+      banking_experience: String(
+        item.banking_experience || 'Not explicitly mentioned in post.'
       ).trim(),
-      why_match: String(item.why_match || 'Matches Remote (US) IT PM with banking & budget skills.').trim(),
+      why_match: String(item.why_match || 'Matches Remote (US) IT Project Manager profile.').trim(),
       draft_outreach: draftOutreach,
     });
 
