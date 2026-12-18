@@ -6,6 +6,7 @@ import { ClerkProvider } from "@clerk/nextjs";
 import { AuthProvider } from "@/lib/auth-context";
 import { StoreProvider } from "@/lib/store";
 import { Toaster } from "sonner";
+import { Analytics } from "@vercel/analytics/next";
 import UtmCapture from "@/components/UtmCapture";
 
 const geistSans = Geist({
@@ -96,6 +97,7 @@ export default function RootLayout({
               <Toaster position="top-right" richColors />
             </StoreProvider>
           </AuthProvider>
+          <Analytics />
         </body>
       </html>
     </ClerkProvider>
