@@ -37,9 +37,14 @@ const REVIEW_KEYWORDS = [
   'gbp',
   'google maps',
   'reputation',
+  'yelp',
+  'rating',
 ];
 
 const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
+
+const BROWSER_USER_AGENT =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
 // Strict canonical Reddit thread URL pattern (real base36 post IDs are 5–10 alphanumeric chars)
 const VALID_REDDIT_THREAD_REGEX =
@@ -53,7 +58,7 @@ interface VerifiedRedditPost {
   subreddit: string;
   url: string;
   snippet: string;
-  source: 'reddit_json' | 'google_grounding';
+  source: 'reddit_json' | 'reddit_rss' | 'google_grounding';
 }
 
 interface SelectedRedditLead {
@@ -62,6 +67,15 @@ interface SelectedRedditLead {
   url: string;
   why_relevant: string;
   draft_reply: string;
+}
+
+interface FeedDebugStat {
+  source: string;
+  status: number | null;
+  bodyLength: number;
+  rawItems: number;
+  filteredItems: number;
+  error?: string;
 }
 
 function escapeHtml(text: string): string {
@@ -73,39 +87,58 @@ function escapeHtml(text: string): string {
     .replace(/'/g, '&#39;');
 }
 
+function decodeXmlEntities(input: string): string {
+  return input
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'");
+}
+
 function normalizeRedditUrl(rawUrl: string): { url: string; subreddit: string } | null {
   const cleaned = rawUrl.trim().split('?')[0].split('#')[0];
   const match = cleaned.match(VALID_REDDIT_THREAD_REGEX);
   if (!match) return null;
 
   const subreddit = match[1];
-  const canonicalUrl = cleaned.replace(/^https:\/\/old\.reddit\.com/i, 'https://www.reddit.com');
+  const canonicalUrl = cleaned
+    .replace(/^https:\/\/old\.reddit\.com/i, 'https://www.reddit.com')
+    .replace(/^https:\/\/reddit\.com/i, 'https://www.reddit.com');
   return { url: canonicalUrl, subreddit };
 }
 
+/**
+ * Resolve Google Search grounding redirect URLs using `redirect: 'manual'`
+ * so we read the canonical `Location` header directly from Google without
+ * hitting Reddit's 403/429 server-IP block.
+ */
 async function resolveGroundingUrl(uri: string): Promise<string | null> {
   const trimmed = (uri || '').trim();
   if (!trimmed.startsWith('http')) return null;
 
-  // Already a direct Reddit URL
   if (/reddit\.com\/r\//i.test(trimmed)) {
     return trimmed;
   }
 
-  // Follow Google Search grounding redirect URLs to obtain the canonical destination URL
   if (/vertexaisearch\.cloud\.google\.com\/grounding-api-redirect/i.test(trimmed)) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 5000);
     try {
       const res = await fetch(trimmed, {
         method: 'GET',
-        redirect: 'follow',
+        redirect: 'manual',
         signal: controller.signal,
         headers: {
-          'User-Agent': 'web:ratingpulse-scout:v1.0 (by /u/ratingpulse_co)',
+          'User-Agent': BROWSER_USER_AGENT,
         },
       });
-      return res.url || null;
+      const location = res.headers.get('location');
+      if (location && location.startsWith('http')) {
+        return location;
+      }
+      return res.url && /reddit\.com\/r\//i.test(res.url) ? res.url : null;
     } catch {
       return null;
     } finally {
@@ -121,55 +154,197 @@ function matchesReviewKeywords(text: string): boolean {
   return REVIEW_KEYWORDS.some((kw) => lower.includes(kw));
 }
 
+function parseRedditRssXml(xml: string, fallbackSub: string): Array<{
+  title: string;
+  url: string;
+  subreddit: string;
+  snippet: string;
+  publishedMs: number;
+}> {
+  const entries = xml.match(/<entry\b[\s\S]*?<\/entry>/gi) || [];
+  const results: Array<{
+    title: string;
+    url: string;
+    subreddit: string;
+    snippet: string;
+    publishedMs: number;
+  }> = [];
+
+  for (const block of entries) {
+    const titleMatch = block.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+    const linkMatch = block.match(/<link[^>]*href=["']([^"']+)["'][^>]*\/?>/i);
+    const updatedMatch = block.match(/<(?:published|updated)[^>]*>([\s\S]*?)<\/(?:published|updated)>/i);
+    const contentMatch = block.match(/<content[^>]*>([\s\S]*?)<\/content>/i);
+
+    const title = decodeXmlEntities(titleMatch?.[1] || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+    const rawLink = decodeXmlEntities(linkMatch?.[1] || '').trim();
+    const normalized = normalizeRedditUrl(rawLink);
+    if (!title || !normalized) continue;
+
+    const snippet = decodeXmlEntities(contentMatch?.[1] || '')
+      .replace(/<[^>]*>/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 500);
+
+    const publishedMs = updatedMatch?.[1] ? new Date(updatedMatch[1].trim()).getTime() : Date.now();
+    results.push({
+      title,
+      url: normalized.url,
+      subreddit: normalized.subreddit || fallbackSub,
+      snippet: snippet || title,
+      publishedMs: Number.isFinite(publishedMs) ? publishedMs : Date.now(),
+    });
+  }
+
+  return results;
+}
+
 /**
- * Primary source: fetch real posts directly from Reddit's public /new.json feeds
- * and preserve each post's exact verbatim permalink.
+ * Primary source: try Reddit's /new.json feed first, then fall back to /new/.rss
+ * with a realistic browser User-Agent. Logs HTTP status, body length, raw item count,
+ * and post-filter count per subreddit.
  */
-async function fetchPostsFromRedditJson(): Promise<Omit<VerifiedRedditPost, 'id'>[]> {
+async function fetchPostsFromRedditDirect(): Promise<{
+  posts: Omit<VerifiedRedditPost, 'id'>[];
+  feedStats: FeedDebugStat[];
+  rawCount: number;
+  filteredCount: number;
+}> {
   const nowMs = Date.now();
-  const results = await Promise.allSettled(
+  const feedStats: FeedDebugStat[] = [];
+  let rawCount = 0;
+  let filteredCount = 0;
+
+  const results = await Promise.all(
     TARGET_SUBREDDITS.map(async (sub) => {
-      const url = `https://www.reddit.com/r/${sub}/new.json?limit=25`;
-      const res = await fetch(url, {
-        headers: {
-          'User-Agent': 'web:ratingpulse-scout:v1.0 (by /u/ratingpulse_co)',
-          Accept: 'application/json',
-        },
-        cache: 'no-store',
-      });
-
-      if (!res.ok) {
-        console.warn(`[RedditScout] Reddit JSON r/${sub} returned HTTP ${res.status}`);
-        return [] as Omit<VerifiedRedditPost, 'id'>[];
-      }
-
-      const json = await res.json();
-      const children = Array.isArray(json?.data?.children) ? json.data.children : [];
       const matched: Omit<VerifiedRedditPost, 'id'>[] = [];
 
-      for (const child of children) {
-        const d = child?.data;
-        if (!d || typeof d.permalink !== 'string' || typeof d.title !== 'string') continue;
-
-        const createdMs = Number(d.created_utc) * 1000;
-        if (Number.isFinite(createdMs) && createdMs > 0 && nowMs - createdMs > MAX_AGE_MS) {
-          continue;
+      // 1a. Try .json first
+      try {
+        const jsonUrl = `https://www.reddit.com/r/${sub}/new.json?limit=25`;
+        const res = await fetch(jsonUrl, {
+          headers: {
+            'User-Agent': BROWSER_USER_AGENT,
+            Accept: 'application/json',
+          },
+          cache: 'no-store',
+        });
+        const bodyText = await res.text();
+        let children: any[] = [];
+        if (res.ok) {
+          try {
+            children = JSON.parse(bodyText)?.data?.children || [];
+          } catch {
+            children = [];
+          }
         }
 
-        const title = d.title.trim();
-        const selftext = String(d.selftext || '').replace(/\s+/g, ' ').trim();
-        if (!matchesReviewKeywords(`${title} ${selftext}`)) continue;
+        let subFiltered = 0;
+        for (const child of children) {
+          const d = child?.data;
+          if (!d || typeof d.permalink !== 'string' || typeof d.title !== 'string') continue;
 
-        const exactUrl = `https://www.reddit.com${d.permalink.startsWith('/') ? d.permalink : `/${d.permalink}`}`;
-        const normalized = normalizeRedditUrl(exactUrl);
-        if (!normalized) continue;
+          const createdMs = Number(d.created_utc) * 1000;
+          if (Number.isFinite(createdMs) && createdMs > 0 && nowMs - createdMs > MAX_AGE_MS) {
+            continue;
+          }
 
-        matched.push({
-          title,
-          subreddit: String(d.subreddit || normalized.subreddit).trim(),
-          url: normalized.url,
-          snippet: selftext.slice(0, 500) || title,
-          source: 'reddit_json',
+          const title = d.title.trim();
+          const selftext = String(d.selftext || '').replace(/\s+/g, ' ').trim();
+          if (!matchesReviewKeywords(`${title} ${selftext}`)) continue;
+
+          const exactUrl = `https://www.reddit.com${d.permalink.startsWith('/') ? d.permalink : `/${d.permalink}`}`;
+          const normalized = normalizeRedditUrl(exactUrl);
+          if (!normalized) continue;
+
+          subFiltered++;
+          matched.push({
+            title,
+            subreddit: String(d.subreddit || normalized.subreddit).trim(),
+            url: normalized.url,
+            snippet: selftext.slice(0, 500) || title,
+            source: 'reddit_json',
+          });
+        }
+
+        rawCount += children.length;
+        filteredCount += subFiltered;
+        feedStats.push({
+          source: `r/${sub}/new.json`,
+          status: res.status,
+          bodyLength: bodyText.length,
+          rawItems: children.length,
+          filteredItems: subFiltered,
+        });
+
+        console.log(
+          `[RedditScout] r/${sub}/new.json status=${res.status} bodyLen=${bodyText.length} raw=${children.length} filtered=${subFiltered}`
+        );
+
+        if (children.length > 0) {
+          return matched;
+        }
+      } catch (err: any) {
+        feedStats.push({
+          source: `r/${sub}/new.json`,
+          status: null,
+          bodyLength: 0,
+          rawItems: 0,
+          filteredItems: 0,
+          error: err?.message || 'Fetch error',
+        });
+      }
+
+      // 1b. If .json was blocked (403/429/empty), try new/.rss
+      try {
+        const rssUrl = `https://www.reddit.com/r/${sub}/new/.rss`;
+        const rssRes = await fetch(rssUrl, {
+          headers: {
+            'User-Agent': BROWSER_USER_AGENT,
+            Accept: 'application/atom+xml, application/rss+xml, application/xml, text/xml',
+          },
+          cache: 'no-store',
+        });
+        const rssBody = await rssRes.text();
+        const rssEntries = rssRes.ok ? parseRedditRssXml(rssBody, sub) : [];
+
+        let rssFiltered = 0;
+        for (const entry of rssEntries) {
+          if (nowMs - entry.publishedMs > MAX_AGE_MS) continue;
+          if (!matchesReviewKeywords(`${entry.title} ${entry.snippet}`)) continue;
+
+          rssFiltered++;
+          matched.push({
+            title: entry.title,
+            subreddit: entry.subreddit,
+            url: entry.url,
+            snippet: entry.snippet,
+            source: 'reddit_rss',
+          });
+        }
+
+        rawCount += rssEntries.length;
+        filteredCount += rssFiltered;
+        feedStats.push({
+          source: `r/${sub}/new/.rss`,
+          status: rssRes.status,
+          bodyLength: rssBody.length,
+          rawItems: rssEntries.length,
+          filteredItems: rssFiltered,
+        });
+
+        console.log(
+          `[RedditScout] r/${sub}/new/.rss status=${rssRes.status} bodyLen=${rssBody.length} raw=${rssEntries.length} filtered=${rssFiltered}`
+        );
+      } catch (err: any) {
+        feedStats.push({
+          source: `r/${sub}/new/.rss`,
+          status: null,
+          bodyLength: 0,
+          rawItems: 0,
+          filteredItems: 0,
+          error: err?.message || 'RSS fetch error',
         });
       }
 
@@ -177,21 +352,27 @@ async function fetchPostsFromRedditJson(): Promise<Omit<VerifiedRedditPost, 'id'
     })
   );
 
-  const posts: Omit<VerifiedRedditPost, 'id'>[] = [];
-  for (const r of results) {
-    if (r.status === 'fulfilled') posts.push(...r.value);
-  }
-  return posts;
+  return {
+    posts: results.flat(),
+    feedStats,
+    rawCount,
+    filteredCount,
+  };
 }
 
 /**
- * Fallback source (when Reddit rate-limits serverless IPs):
- * Use Gemini Google Search grounding ONLY to read real URLs from
- * `response.candidates[0].groundingMetadata.groundingChunks`—never from LLM-generated text.
+ * Fallback source when Reddit blocks datacenter IPs (403/429):
+ * Uses Gemini Google Search grounding ONLY to read real URLs from
+ * `response.candidates[0].groundingMetadata.groundingChunks`, resolving each
+ * redirect via `redirect: 'manual'` (reading the `Location` header directly).
  */
 async function fetchVerifiedUrlsFromGoogleGrounding(
   ai: GoogleGenAI
-): Promise<Omit<VerifiedRedditPost, 'id'>[]> {
+): Promise<{
+  posts: Omit<VerifiedRedditPost, 'id'>[];
+  rawChunks: number;
+  resolvedRedditUrls: number;
+}> {
   const todayIso = new Date().toISOString().split('T')[0];
   const searchPrompt = `Today is ${todayIso}. Search site:reddit.com for recent posts from the past 7 days in r/smallbusiness, r/sweatystartup, r/Contractor, r/landscaping, r/HVAC, r/AutoDetailing, r/restaurantowners, r/localseo, and r/GoogleMyBusiness where local business owners are asking how to get more Google reviews, venting about fake or 1-star Google reviews, replying to reviews, or complaining about Podium or Birdeye pricing. Briefly summarize the threads you find.`;
 
@@ -253,7 +434,16 @@ async function fetchVerifiedUrlsFromGoogleGrounding(
       posts.push(r.value);
     }
   }
-  return posts;
+
+  console.log(
+    `[RedditScout] Google grounding fallback: rawChunks=${groundingChunks.length} resolvedRedditUrls=${posts.length}`
+  );
+
+  return {
+    posts,
+    rawChunks: groundingChunks.length,
+    resolvedRedditUrls: posts.length,
+  };
 }
 
 /**
@@ -468,13 +658,19 @@ export async function GET(request: NextRequest) {
 
     const ai = new GoogleGenAI({ apiKey });
 
-    // 2. Fetch real Reddit posts directly from Reddit JSON feeds first
-    const rawCandidates: Omit<VerifiedRedditPost, 'id'>[] = await fetchPostsFromRedditJson();
+    // 2. Fetch real Reddit posts directly from Reddit JSON / RSS feeds first
+    const direct = await fetchPostsFromRedditDirect();
+    const rawCandidates: Omit<VerifiedRedditPost, 'id'>[] = [...direct.posts];
 
-    // 3. Fallback: if Reddit rate-limits the server IP, pull real URLs from Google Search groundingChunks
+    // 3. Fallback: if Reddit blocks server IPs (403/429), pull real URLs from Google Search groundingChunks
+    let groundingStats = { rawChunks: 0, resolvedRedditUrls: 0 };
     if (rawCandidates.length < 3) {
-      const groundedCandidates = await fetchVerifiedUrlsFromGoogleGrounding(ai);
-      rawCandidates.push(...groundedCandidates);
+      const grounded = await fetchVerifiedUrlsFromGoogleGrounding(ai);
+      rawCandidates.push(...grounded.posts);
+      groundingStats = {
+        rawChunks: grounded.rawChunks,
+        resolvedRedditUrls: grounded.resolvedRedditUrls,
+      };
     }
 
     // 4. Deduplicate strictly by canonical Reddit URL and assign deterministic numeric IDs
@@ -491,22 +687,32 @@ export async function GET(request: NextRequest) {
       });
     }
 
+    const debug = {
+      redditRawCount: direct.rawCount,
+      redditFilteredCount: direct.filteredCount,
+      groundingRawChunks: groundingStats.rawChunks,
+      groundingResolvedUrls: groundingStats.resolvedRedditUrls,
+      verifiedCandidatesCount: verifiedCandidates.length,
+      sampleUrls: verifiedCandidates.slice(0, 3).map((p) => p.url),
+      feedStats: direct.feedStats.slice(0, 6),
+    };
+
     if (verifiedCandidates.length === 0) {
-      return NextResponse.json({ status: 'ok', found: 0 });
+      return NextResponse.json({ status: 'ok', found: 0, debug });
     }
 
     // 5. Score & draft replies with Gemini using ONLY numeric IDs; map back to verified URLs in code
     const selectedPosts = await scoreAndDraftRepliesWithGemini(ai, verifiedCandidates);
 
     if (selectedPosts.length === 0) {
-      return NextResponse.json({ status: 'ok', found: 0 });
+      return NextResponse.json({ status: 'ok', found: 0, debug });
     }
 
     // 6. Send single HTML digest email via existing Resend client
     const resend = getResendClient();
     if (!resend) {
       return NextResponse.json(
-        { status: 'error', message: 'Resend client is not configured (RESEND_API_KEY missing)' },
+        { status: 'error', message: 'Resend client is not configured (RESEND_API_KEY missing)', debug },
         { status: 500 }
       );
     }
@@ -524,12 +730,17 @@ export async function GET(request: NextRequest) {
     if (emailError) {
       console.error('[RedditScout] Resend email error:', emailError);
       return NextResponse.json(
-        { status: 'error', message: emailError.message || 'Failed to send digest email' },
+        { status: 'error', message: emailError.message || 'Failed to send digest email', debug },
         { status: 500 }
       );
     }
 
-    return NextResponse.json({ status: 'ok', found: selectedPosts.length });
+    return NextResponse.json({
+      status: 'ok',
+      found: selectedPosts.length,
+      sampleUrls: selectedPosts.slice(0, 3).map((p) => p.url),
+      debug,
+    });
   } catch (error: any) {
     console.error('[RedditScout] Unexpected error:', error);
     return NextResponse.json(
