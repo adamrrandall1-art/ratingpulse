@@ -507,11 +507,11 @@ async function fetchVerifiedUrlsFromGoogleGrounding(
 async function scoreAndDraftRepliesWithGemini(
   ai: GoogleGenAI,
   candidates: VerifiedRedditPost[]
-): Promise<SelectedRedditLead[]> {
+): Promise<{ leads: SelectedRedditLead[]; rawPreview: string }> {
   const candidateMap = new Map<number, VerifiedRedditPost>();
   candidates.forEach((c) => candidateMap.set(c.id, c));
 
-  const compactInput = candidates.slice(0, 30).map((c) => ({
+  const compactInput = candidates.slice(0, 25).map((c) => ({
     id: c.id,
     subreddit: c.subreddit,
     title: c.title,
@@ -519,31 +519,38 @@ async function scoreAndDraftRepliesWithGemini(
   }));
 
   const systemInstruction =
-    'You are a growth scout for RatingPulse (ratingpulse.co), a $49/month (14-day free trial) Google review management SaaS for local businesses that sends 2-tap SMS review invites, instant private feedback alerts, and Gemini AI review replies. Given a numbered list of REAL Reddit posts, select the top 3 to 5 most relevant posts where a local business owner is genuinely asking for help or venting about Google reviews, fake/negative reviews, replying to reviews, or expensive competitors like Podium/Birdeye. Skip spam, self-promotion, or unrelated posts. For each selected post, return ONLY its exact numeric `id`, a 1-line `why_relevant`, and a short, plain-English, genuinely helpful Reddit comment draft (`draft_reply`, 3–5 sentences) that answers their question or validates their frustration FIRST, mentioning RatingPulse naturally in 1 brief sentence at the end ONLY if it directly helps. Do NOT output or invent URLs.';
+    'You are a growth scout for RatingPulse (ratingpulse.co), a $49/month (14-day free trial) Google review management SaaS for local businesses that sends 2-tap SMS review invites, instant private feedback alerts, and Gemini AI review replies. Given a numbered list of REAL Reddit posts, select the top 3 to 5 most relevant posts where a local business owner or marketer is discussing Google reviews, fake/1-star reviews, getting more reviews, replying to reviews, or competitors like Podium/Birdeye. Always select the 3 to 5 closest relevant threads from the list. For each selected post, return ONLY its exact numeric `id`, a 1-line `why_relevant`, and a short, plain-English, genuinely helpful Reddit comment draft (`draft_reply`, 3–5 sentences) that answers their question or validates their frustration FIRST, mentioning RatingPulse naturally in 1 brief sentence at the end ONLY if it directly helps. Do NOT output or invent URLs.';
 
   let parsed: Array<{ id: number; why_relevant: string; draft_reply: string }> = [];
+  let rawPreview = '';
 
   for (const model of MODELS_TO_TRY) {
     try {
       const response = await ai.models.generateContent({
         model,
-        contents: `Select the top 3–5 most relevant posts from this JSON list and return strict JSON array [{ "id": number, "why_relevant": string, "draft_reply": string }]. If none are genuinely relevant, return [].\n\n${JSON.stringify(
+        contents: `Select the top 3–5 most relevant posts from this JSON list and return JSON matching { "leads": [{ "id": number, "why_relevant": string, "draft_reply": string }] }.\n\n${JSON.stringify(
           compactInput
         )}`,
         config: {
           systemInstruction,
           responseMimeType: 'application/json',
           responseSchema: {
-            type: Type.ARRAY,
-            items: {
-              type: Type.OBJECT,
-              properties: {
-                id: { type: Type.INTEGER },
-                why_relevant: { type: Type.STRING },
-                draft_reply: { type: Type.STRING },
+            type: Type.OBJECT,
+            properties: {
+              leads: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    id: { type: Type.INTEGER },
+                    why_relevant: { type: Type.STRING },
+                    draft_reply: { type: Type.STRING },
+                  },
+                  required: ['id', 'why_relevant', 'draft_reply'],
+                },
               },
-              required: ['id', 'why_relevant', 'draft_reply'],
             },
+            required: ['leads'],
           },
           thinkingConfig: { thinkingBudget: 0 },
           temperature: 0.35,
@@ -551,14 +558,23 @@ async function scoreAndDraftRepliesWithGemini(
       });
 
       const rawText = (response.text || '').trim();
-      const match = rawText.match(/\[[\s\S]*\]/);
-      if (match) {
-        const json = JSON.parse(match[0]);
-        if (Array.isArray(json)) parsed = json;
+      rawPreview = rawText.slice(0, 300);
+      if (rawText) {
+        const cleaned = rawText
+          .replace(/^```(?:json)?\s*/i, '')
+          .replace(/\s*```$/i, '')
+          .trim();
+        const json = JSON.parse(cleaned);
+        if (Array.isArray(json)) {
+          parsed = json;
+        } else if (Array.isArray(json?.leads)) {
+          parsed = json.leads;
+        }
       }
       break;
     } catch (err: any) {
       const msg = String(err?.message || '');
+      rawPreview = `ERR(${model}): ${msg.slice(0, 250)}`;
       if (msg.includes('404') || msg.includes('NOT_FOUND')) continue;
       throw err;
     }
@@ -590,7 +606,7 @@ async function scoreAndDraftRepliesWithGemini(
     if (leads.length >= 5) break;
   }
 
-  return leads;
+  return { leads, rawPreview };
 }
 
 function buildDigestHtml(leads: SelectedRedditLead[]): string {
@@ -756,10 +772,15 @@ export async function GET(request: NextRequest) {
     }
 
     // 5. Score & draft replies with Gemini using ONLY numeric IDs; map back to verified URLs in code
-    const selectedPosts = await scoreAndDraftRepliesWithGemini(ai, verifiedCandidates);
+    const { leads: selectedPosts, rawPreview: step5RawPreview } =
+      await scoreAndDraftRepliesWithGemini(ai, verifiedCandidates);
 
     if (selectedPosts.length === 0) {
-      return NextResponse.json({ status: 'ok', found: 0, debug });
+      return NextResponse.json({
+        status: 'ok',
+        found: 0,
+        debug: { ...debug, step5RawPreview },
+      });
     }
 
     // 6. Send single HTML digest email via existing Resend client
