@@ -1,15 +1,60 @@
 export const dynamic = 'force-dynamic';
 export const fetchCache = 'force-no-store';
 export const revalidate = 0;
+export const maxDuration = 60;
 
 import { NextRequest, NextResponse } from 'next/server';
-import { GoogleGenAI } from '@google/genai';
+import { GoogleGenAI, Type } from '@google/genai';
 import { getResendClient, resendFromEmail } from '@/lib/resend';
 
 const RECIPIENT_EMAIL = 'adam@ratingpulse.co';
 
-const GEMINI_SYSTEM_INSTRUCTION =
-  'You are a growth scout for RatingPulse (ratingpulse.co), a $25/month (14-day free trial) Google review management SaaS for local businesses that automates SMS review invites, 1-star alerts, and AI-drafted replies. Use Google Search grounding to find real, recent Reddit threads from the past 7 days where local business owners are genuinely asking for help or venting about Google reviews, fake/negative reviews, replying to reviews, or expensive competitors like Podium/Birdeye. Skip spam, self-promotion, or unrelated posts. For each selected post, write a short, plain-English, genuinely helpful Reddit comment draft (3–5 sentences) that answers their actual question or validates their frustration FIRST. Only mention RatingPulse (ratingpulse.co, $25/mo, 14-day free trial) naturally in 1 brief sentence at the end IF it directly solves their issue—never sound like an ad or a bot. Return ONLY a raw JSON array (no markdown code fences, no extra prose): `[{"title": "...", "subreddit": "...", "url": "...", "why_relevant": "...", "draft_reply": "..."}]`.';
+const TARGET_SUBREDDITS = [
+  'smallbusiness',
+  'sweatystartup',
+  'Contractor',
+  'landscaping',
+  'HVAC',
+  'AutoDetailing',
+  'restaurantowners',
+  'localseo',
+  'GoogleMyBusiness',
+] as const;
+
+const REVIEW_KEYWORDS = [
+  'google review',
+  'reviews',
+  'review',
+  '1 star',
+  '1-star',
+  'one star',
+  'fake review',
+  'bad review',
+  'negative review',
+  'birdeye',
+  'podium',
+  'google business profile',
+  'gbp',
+  'google maps',
+  'reputation',
+];
+
+const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
+
+// Strict canonical Reddit thread URL pattern (real base36 post IDs are 5–10 alphanumeric chars)
+const VALID_REDDIT_THREAD_REGEX =
+  /^https:\/\/(?:www\.|old\.)?reddit\.com\/r\/([A-Za-z0-9_]+)\/comments\/([a-z0-9]{5,10})(?:\/|$)/i;
+
+const MODELS_TO_TRY = ['gemini-3.8-flash', 'gemini-2.5-flash'] as const;
+
+interface VerifiedRedditPost {
+  id: number;
+  title: string;
+  subreddit: string;
+  url: string;
+  snippet: string;
+  source: 'reddit_json' | 'google_grounding';
+}
 
 interface SelectedRedditLead {
   title: string;
@@ -26,6 +71,282 @@ function escapeHtml(text: string): string {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
+}
+
+function normalizeRedditUrl(rawUrl: string): { url: string; subreddit: string } | null {
+  const cleaned = rawUrl.trim().split('?')[0].split('#')[0];
+  const match = cleaned.match(VALID_REDDIT_THREAD_REGEX);
+  if (!match) return null;
+
+  const subreddit = match[1];
+  const canonicalUrl = cleaned.replace(/^https:\/\/old\.reddit\.com/i, 'https://www.reddit.com');
+  return { url: canonicalUrl, subreddit };
+}
+
+async function resolveGroundingUrl(uri: string): Promise<string | null> {
+  const trimmed = (uri || '').trim();
+  if (!trimmed.startsWith('http')) return null;
+
+  // Already a direct Reddit URL
+  if (/reddit\.com\/r\//i.test(trimmed)) {
+    return trimmed;
+  }
+
+  // Follow Google Search grounding redirect URLs to obtain the canonical destination URL
+  if (/vertexaisearch\.cloud\.google\.com\/grounding-api-redirect/i.test(trimmed)) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+    try {
+      const res = await fetch(trimmed, {
+        method: 'GET',
+        redirect: 'follow',
+        signal: controller.signal,
+        headers: {
+          'User-Agent': 'web:ratingpulse-scout:v1.0 (by /u/ratingpulse_co)',
+        },
+      });
+      return res.url || null;
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  return null;
+}
+
+function matchesReviewKeywords(text: string): boolean {
+  const lower = text.toLowerCase();
+  return REVIEW_KEYWORDS.some((kw) => lower.includes(kw));
+}
+
+/**
+ * Primary source: fetch real posts directly from Reddit's public /new.json feeds
+ * and preserve each post's exact verbatim permalink.
+ */
+async function fetchPostsFromRedditJson(): Promise<Omit<VerifiedRedditPost, 'id'>[]> {
+  const nowMs = Date.now();
+  const results = await Promise.allSettled(
+    TARGET_SUBREDDITS.map(async (sub) => {
+      const url = `https://www.reddit.com/r/${sub}/new.json?limit=25`;
+      const res = await fetch(url, {
+        headers: {
+          'User-Agent': 'web:ratingpulse-scout:v1.0 (by /u/ratingpulse_co)',
+          Accept: 'application/json',
+        },
+        cache: 'no-store',
+      });
+
+      if (!res.ok) {
+        console.warn(`[RedditScout] Reddit JSON r/${sub} returned HTTP ${res.status}`);
+        return [] as Omit<VerifiedRedditPost, 'id'>[];
+      }
+
+      const json = await res.json();
+      const children = Array.isArray(json?.data?.children) ? json.data.children : [];
+      const matched: Omit<VerifiedRedditPost, 'id'>[] = [];
+
+      for (const child of children) {
+        const d = child?.data;
+        if (!d || typeof d.permalink !== 'string' || typeof d.title !== 'string') continue;
+
+        const createdMs = Number(d.created_utc) * 1000;
+        if (Number.isFinite(createdMs) && createdMs > 0 && nowMs - createdMs > MAX_AGE_MS) {
+          continue;
+        }
+
+        const title = d.title.trim();
+        const selftext = String(d.selftext || '').replace(/\s+/g, ' ').trim();
+        if (!matchesReviewKeywords(`${title} ${selftext}`)) continue;
+
+        const exactUrl = `https://www.reddit.com${d.permalink.startsWith('/') ? d.permalink : `/${d.permalink}`}`;
+        const normalized = normalizeRedditUrl(exactUrl);
+        if (!normalized) continue;
+
+        matched.push({
+          title,
+          subreddit: String(d.subreddit || normalized.subreddit).trim(),
+          url: normalized.url,
+          snippet: selftext.slice(0, 500) || title,
+          source: 'reddit_json',
+        });
+      }
+
+      return matched;
+    })
+  );
+
+  const posts: Omit<VerifiedRedditPost, 'id'>[] = [];
+  for (const r of results) {
+    if (r.status === 'fulfilled') posts.push(...r.value);
+  }
+  return posts;
+}
+
+/**
+ * Fallback source (when Reddit rate-limits serverless IPs):
+ * Use Gemini Google Search grounding ONLY to read real URLs from
+ * `response.candidates[0].groundingMetadata.groundingChunks`—never from LLM-generated text.
+ */
+async function fetchVerifiedUrlsFromGoogleGrounding(
+  ai: GoogleGenAI
+): Promise<Omit<VerifiedRedditPost, 'id'>[]> {
+  const todayIso = new Date().toISOString().split('T')[0];
+  const searchPrompt = `Today is ${todayIso}. Search site:reddit.com for recent posts from the past 7 days in r/smallbusiness, r/sweatystartup, r/Contractor, r/landscaping, r/HVAC, r/AutoDetailing, r/restaurantowners, r/localseo, and r/GoogleMyBusiness where local business owners are asking how to get more Google reviews, venting about fake or 1-star Google reviews, replying to reviews, or complaining about Podium or Birdeye pricing. Briefly summarize the threads you find.`;
+
+  let groundingChunks: Array<{ web?: { uri?: string; title?: string } }> = [];
+
+  for (const model of MODELS_TO_TRY) {
+    try {
+      const response: any = await ai.models.generateContent({
+        model,
+        contents: searchPrompt,
+        config: {
+          tools: [{ googleSearch: {} }],
+          thinkingConfig: { thinkingBudget: 0 },
+          temperature: 0.2,
+        },
+      });
+      const chunks = response?.candidates?.[0]?.groundingMetadata?.groundingChunks;
+      if (Array.isArray(chunks)) {
+        groundingChunks = chunks;
+      }
+      break;
+    } catch (err: any) {
+      const msg = String(err?.message || '');
+      if (msg.includes('404') || msg.includes('NOT_FOUND')) continue;
+      throw err;
+    }
+  }
+
+  const resolvedResults = await Promise.allSettled(
+    groundingChunks.map(async (chunk) => {
+      const rawUri = chunk?.web?.uri || '';
+      const rawTitle = String(chunk?.web?.title || '').trim();
+      if (!rawUri) return null;
+
+      const resolved = await resolveGroundingUrl(rawUri);
+      if (!resolved) return null;
+
+      const normalized = normalizeRedditUrl(resolved);
+      if (!normalized) return null;
+
+      const cleanTitle = rawTitle
+        .replace(/\s*:\s*r\/[A-Za-z0-9_]+\s*$/i, '')
+        .replace(/\s*-\s*Reddit\s*$/i, '')
+        .trim();
+
+      return {
+        title: cleanTitle || `Reddit discussion in r/${normalized.subreddit}`,
+        subreddit: normalized.subreddit,
+        url: normalized.url,
+        snippet: cleanTitle || `Post in r/${normalized.subreddit}`,
+        source: 'google_grounding' as const,
+      };
+    })
+  );
+
+  const posts: Omit<VerifiedRedditPost, 'id'>[] = [];
+  for (const r of resolvedResults) {
+    if (r.status === 'fulfilled' && r.value) {
+      posts.push(r.value);
+    }
+  }
+  return posts;
+}
+
+/**
+ * Pass ONLY verified posts with numeric `id` indices to Gemini (never ask Gemini to output URLs).
+ * Map Gemini's selected `id`s back to the original fetched URLs in TypeScript code.
+ */
+async function scoreAndDraftRepliesWithGemini(
+  ai: GoogleGenAI,
+  candidates: VerifiedRedditPost[]
+): Promise<SelectedRedditLead[]> {
+  const candidateMap = new Map<number, VerifiedRedditPost>();
+  candidates.forEach((c) => candidateMap.set(c.id, c));
+
+  const compactInput = candidates.slice(0, 30).map((c) => ({
+    id: c.id,
+    subreddit: c.subreddit,
+    title: c.title,
+    snippet: c.snippet,
+  }));
+
+  const systemInstruction =
+    'You are a growth scout for RatingPulse (ratingpulse.co), a $49/month (14-day free trial) Google review management SaaS for local businesses that sends 2-tap SMS review invites, instant private feedback alerts, and Gemini AI review replies. Given a numbered list of REAL Reddit posts, select the top 3 to 5 most relevant posts where a local business owner is genuinely asking for help or venting about Google reviews, fake/negative reviews, replying to reviews, or expensive competitors like Podium/Birdeye. Skip spam, self-promotion, or unrelated posts. For each selected post, return ONLY its exact numeric `id`, a 1-line `why_relevant`, and a short, plain-English, genuinely helpful Reddit comment draft (`draft_reply`, 3–5 sentences) that answers their question or validates their frustration FIRST, mentioning RatingPulse naturally in 1 brief sentence at the end ONLY if it directly helps. Do NOT output or invent URLs.';
+
+  let parsed: Array<{ id: number; why_relevant: string; draft_reply: string }> = [];
+
+  for (const model of MODELS_TO_TRY) {
+    try {
+      const response = await ai.models.generateContent({
+        model,
+        contents: `Select the top 3–5 most relevant posts from this JSON list and return strict JSON array [{ "id": number, "why_relevant": string, "draft_reply": string }]. If none are genuinely relevant, return [].\n\n${JSON.stringify(
+          compactInput
+        )}`,
+        config: {
+          systemInstruction,
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.ARRAY,
+            items: {
+              type: Type.OBJECT,
+              properties: {
+                id: { type: Type.INTEGER },
+                why_relevant: { type: Type.STRING },
+                draft_reply: { type: Type.STRING },
+              },
+              required: ['id', 'why_relevant', 'draft_reply'],
+            },
+          },
+          thinkingConfig: { thinkingBudget: 0 },
+          temperature: 0.35,
+        },
+      });
+
+      const rawText = (response.text || '').trim();
+      const match = rawText.match(/\[[\s\S]*\]/);
+      if (match) {
+        const json = JSON.parse(match[0]);
+        if (Array.isArray(json)) parsed = json;
+      }
+      break;
+    } catch (err: any) {
+      const msg = String(err?.message || '');
+      if (msg.includes('404') || msg.includes('NOT_FOUND')) continue;
+      throw err;
+    }
+  }
+
+  const usedIds = new Set<number>();
+  const leads: SelectedRedditLead[] = [];
+
+  for (const item of parsed) {
+    const numId = Number(item?.id);
+    if (!Number.isInteger(numId) || usedIds.has(numId)) continue;
+
+    // Map strictly back to the original verified fetched post—never trust AI URLs
+    const original = candidateMap.get(numId);
+    if (!original) continue;
+
+    const draftReply = String(item.draft_reply || '').trim();
+    if (!draftReply) continue;
+
+    usedIds.add(numId);
+    leads.push({
+      title: original.title,
+      subreddit: original.subreddit,
+      url: original.url,
+      why_relevant: String(item.why_relevant || 'Relevant local business review discussion.').trim(),
+      draft_reply: draftReply,
+    });
+
+    if (leads.length >= 5) break;
+  }
+
+  return leads;
 }
 
 function buildDigestHtml(leads: SelectedRedditLead[]): string {
@@ -107,7 +428,7 @@ function buildDigestHtml(leads: SelectedRedditLead[]): string {
                 ${leads.length} Warm Local Business ${leads.length === 1 ? 'Lead' : 'Leads'} Found Today
               </h1>
               <p style="margin: 8px 0 0 0; font-size: 13px; color: #dbeafe; line-height: 1.5;">
-                Discovered via Gemini with Google Search grounding from recent Reddit threads over the past 7 days, with value-first reply drafts ready to review and post manually.
+                Verified real Reddit thread URLs with Gemini value-first reply drafts ready to review and post manually.
               </p>
             </td>
           </tr>
@@ -125,122 +446,6 @@ function buildDigestHtml(leads: SelectedRedditLead[]): string {
 </html>`;
 }
 
-function extractJsonArray(rawText: string): any[] {
-  const match = rawText.match(/\[[\s\S]*\]/);
-  if (!match) return [];
-  try {
-    const parsed = JSON.parse(match[0]);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
-
-async function discoverLeadsWithGeminiSearch(): Promise<SelectedRedditLead[]> {
-  const apiKey =
-    process.env.GEMINI_API_KEY ||
-    process.env.GOOGLE_API_KEY ||
-    process.env.GOOGLE_GENAI_API_KEY ||
-    '';
-
-  if (!apiKey) {
-    throw new Error('GEMINI_API_KEY is not configured');
-  }
-
-  const todayIso = new Date().toISOString().split('T')[0];
-  const ai = new GoogleGenAI({ apiKey });
-
-  const userPrompt = `Today is ${todayIso}. Use Google Search to search site:reddit.com for recent Reddit posts from the past 7 days in these local business and SEO subreddits:
-r/smallbusiness, r/sweatystartup, r/Contractor, r/landscaping, r/HVAC, r/AutoDetailing, r/restaurantowners, r/localseo, r/GoogleMyBusiness.
-
-Look specifically for business owners asking about or venting about:
-- getting more Google reviews
-- dealing with unfair 1-star or fake Google reviews
-- complaining about Podium or Birdeye pricing
-- replying to customer reviews
-
-Select the top 3 to 5 most relevant real Reddit posts you find via Google Search (only include real reddit.com thread URLs returned by search). For each post, write a short, plain-English, value-first Reddit comment draft (3–5 sentences) that answers their question or validates their frustration first, and mentions RatingPulse (ratingpulse.co, $25/mo, 14-day free trial) naturally in 1 brief sentence at the end ONLY if it directly helps.
-
-Return ONLY a strict JSON array with no markdown fences or extra text:
-[{ "title": string, "subreddit": string, "url": string, "why_relevant": string, "draft_reply": string }]
-If no genuinely relevant recent posts are found, return [].`;
-
-  const modelsToTry = ['gemini-3.8-flash', 'gemini-2.5-flash'];
-  let rawText = '[]';
-  let lastError: any = null;
-
-  for (const model of modelsToTry) {
-    try {
-      const response = await ai.models.generateContent({
-        model,
-        contents: userPrompt,
-        config: {
-          systemInstruction: GEMINI_SYSTEM_INSTRUCTION,
-          tools: [{ googleSearch: {} }],
-          temperature: 0.4,
-        },
-      });
-      rawText = (response.text || '').trim() || '[]';
-      lastError = null;
-      break;
-    } catch (err: any) {
-      lastError = err;
-      const msg = String(err?.message || '');
-      if (msg.includes('404') || msg.includes('NOT_FOUND')) {
-        console.warn(`[RedditScout] Model ${model} returned 404, trying fallback...`);
-        continue;
-      }
-      throw err;
-    }
-  }
-
-  if (lastError) {
-    throw lastError;
-  }
-
-  const parsed = extractJsonArray(rawText);
-
-  const seenUrls = new Set<string>();
-  const leads: SelectedRedditLead[] = [];
-
-  for (const item of parsed) {
-    if (
-      !item ||
-      typeof item.title !== 'string' ||
-      typeof item.url !== 'string' ||
-      typeof item.draft_reply !== 'string'
-    ) {
-      continue;
-    }
-
-    const title = item.title.trim();
-    const url = item.url.trim();
-    const draftReply = item.draft_reply.trim();
-    if (!title || !url.startsWith('http') || !draftReply) continue;
-
-    const normalizedUrl = url.split('?')[0].replace(/\/+$/, '');
-    if (seenUrls.has(normalizedUrl)) continue;
-    seenUrls.add(normalizedUrl);
-
-    const subFromUrl = url.match(/reddit\.com\/r\/([^/?#]+)/i)?.[1];
-    const subreddit = String(item.subreddit || subFromUrl || 'reddit')
-      .trim()
-      .replace(/^r\//i, '');
-
-    leads.push({
-      title,
-      subreddit,
-      url,
-      why_relevant: String(item.why_relevant || 'Relevant local business review discussion.').trim(),
-      draft_reply: draftReply,
-    });
-
-    if (leads.length >= 5) break;
-  }
-
-  return leads;
-}
-
 export async function GET(request: NextRequest) {
   // 1. Verify CRON_SECRET Bearer authorization
   const cronSecret = process.env.CRON_SECRET;
@@ -251,18 +456,57 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    // 2. Discover & filter top 3–5 relevant Reddit threads via Gemini with Google Search grounding
-    const selectedPosts = await discoverLeadsWithGeminiSearch();
+    const apiKey =
+      process.env.GEMINI_API_KEY ||
+      process.env.GOOGLE_API_KEY ||
+      process.env.GOOGLE_GENAI_API_KEY ||
+      '';
+
+    if (!apiKey) {
+      throw new Error('GEMINI_API_KEY is not configured');
+    }
+
+    const ai = new GoogleGenAI({ apiKey });
+
+    // 2. Fetch real Reddit posts directly from Reddit JSON feeds first
+    const rawCandidates: Omit<VerifiedRedditPost, 'id'>[] = await fetchPostsFromRedditJson();
+
+    // 3. Fallback: if Reddit rate-limits the server IP, pull real URLs from Google Search groundingChunks
+    if (rawCandidates.length < 3) {
+      const groundedCandidates = await fetchVerifiedUrlsFromGoogleGrounding(ai);
+      rawCandidates.push(...groundedCandidates);
+    }
+
+    // 4. Deduplicate strictly by canonical Reddit URL and assign deterministic numeric IDs
+    const seenUrls = new Set<string>();
+    const verifiedCandidates: VerifiedRedditPost[] = [];
+
+    for (const post of rawCandidates) {
+      const key = post.url.replace(/\/+$/, '').toLowerCase();
+      if (seenUrls.has(key)) continue;
+      seenUrls.add(key);
+      verifiedCandidates.push({
+        ...post,
+        id: verifiedCandidates.length,
+      });
+    }
+
+    if (verifiedCandidates.length === 0) {
+      return NextResponse.json({ status: 'ok', found: 0 });
+    }
+
+    // 5. Score & draft replies with Gemini using ONLY numeric IDs; map back to verified URLs in code
+    const selectedPosts = await scoreAndDraftRepliesWithGemini(ai, verifiedCandidates);
 
     if (selectedPosts.length === 0) {
       return NextResponse.json({ status: 'ok', found: 0 });
     }
 
-    // 3. Send single HTML digest email via existing Resend client
+    // 6. Send single HTML digest email via existing Resend client
     const resend = getResendClient();
     if (!resend) {
       return NextResponse.json(
-        { status: 'error', error: 'Resend client is not configured (RESEND_API_KEY missing)' },
+        { status: 'error', message: 'Resend client is not configured (RESEND_API_KEY missing)' },
         { status: 500 }
       );
     }
@@ -280,7 +524,7 @@ export async function GET(request: NextRequest) {
     if (emailError) {
       console.error('[RedditScout] Resend email error:', emailError);
       return NextResponse.json(
-        { status: 'error', error: emailError.message || 'Failed to send digest email' },
+        { status: 'error', message: emailError.message || 'Failed to send digest email' },
         { status: 500 }
       );
     }
