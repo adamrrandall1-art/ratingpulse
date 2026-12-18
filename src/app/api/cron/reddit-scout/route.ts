@@ -48,7 +48,7 @@ const BROWSER_USER_AGENT =
 
 // Strict canonical Reddit thread URL pattern (real base36 post IDs are 5–10 alphanumeric chars)
 const VALID_REDDIT_THREAD_REGEX =
-  /^https:\/\/(?:www\.|old\.)?reddit\.com\/r\/([A-Za-z0-9_]+)\/comments\/([a-z0-9]{5,10})(?:\/|$)/i;
+  /^https:\/\/(?:www\.|old\.)?reddit\.com\/r\/([A-Za-z0-9_]+)\/comments\/([a-z0-9]{5,10})(?:\/([^/?#]+))?/i;
 
 const MODELS_TO_TRY = ['gemini-3.8-flash', 'gemini-2.5-flash'] as const;
 
@@ -97,16 +97,38 @@ function decodeXmlEntities(input: string): string {
     .replace(/&#39;|&apos;/g, "'");
 }
 
-function normalizeRedditUrl(rawUrl: string): { url: string; subreddit: string } | null {
+function titleFromRedditSlug(slug?: string): string {
+  if (!slug) return '';
+  return slug
+    .replace(/[_-]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+function normalizeRedditUrl(rawUrl: string): {
+  url: string;
+  subreddit: string;
+  postId: string;
+  slugTitle: string;
+} | null {
   const cleaned = rawUrl.trim().split('?')[0].split('#')[0];
   const match = cleaned.match(VALID_REDDIT_THREAD_REGEX);
   if (!match) return null;
 
   const subreddit = match[1];
-  const canonicalUrl = cleaned
-    .replace(/^https:\/\/old\.reddit\.com/i, 'https://www.reddit.com')
-    .replace(/^https:\/\/reddit\.com/i, 'https://www.reddit.com');
-  return { url: canonicalUrl, subreddit };
+  const postId = match[2];
+  const rawSlug = match[3] && match[3].toLowerCase() !== 'video' ? match[3] : '';
+  const canonicalUrl = rawSlug
+    ? `https://www.reddit.com/r/${subreddit}/comments/${postId}/${rawSlug}/`
+    : `https://www.reddit.com/r/${subreddit}/comments/${postId}/`;
+
+  return {
+    url: canonicalUrl,
+    subreddit,
+    postId,
+    slugTitle: titleFromRedditSlug(rawSlug),
+  };
 }
 
 /**
@@ -377,6 +399,10 @@ async function fetchVerifiedUrlsFromGoogleGrounding(
   const searchPrompt = `Today is ${todayIso}. Search site:reddit.com for recent posts from the past 7 days in r/smallbusiness, r/sweatystartup, r/Contractor, r/landscaping, r/HVAC, r/AutoDetailing, r/restaurantowners, r/localseo, and r/GoogleMyBusiness where local business owners are asking how to get more Google reviews, venting about fake or 1-star Google reviews, replying to reviews, or complaining about Podium or Birdeye pricing. Briefly summarize the threads you find.`;
 
   let groundingChunks: Array<{ web?: { uri?: string; title?: string } }> = [];
+  let groundingSupports: Array<{
+    segment?: { text?: string };
+    groundingChunkIndices?: number[];
+  }> = [];
 
   for (const model of MODELS_TO_TRY) {
     try {
@@ -389,9 +415,12 @@ async function fetchVerifiedUrlsFromGoogleGrounding(
           temperature: 0.2,
         },
       });
-      const chunks = response?.candidates?.[0]?.groundingMetadata?.groundingChunks;
-      if (Array.isArray(chunks)) {
-        groundingChunks = chunks;
+      const meta = response?.candidates?.[0]?.groundingMetadata;
+      if (Array.isArray(meta?.groundingChunks)) {
+        groundingChunks = meta.groundingChunks;
+      }
+      if (Array.isArray(meta?.groundingSupports)) {
+        groundingSupports = meta.groundingSupports;
       }
       break;
     } catch (err: any) {
@@ -401,8 +430,20 @@ async function fetchVerifiedUrlsFromGoogleGrounding(
     }
   }
 
+  // Map each chunk index to the grounded summary sentences Gemini extracted for it
+  const chunkSnippets = new Map<number, string[]>();
+  for (const support of groundingSupports) {
+    const segText = String(support?.segment?.text || '').trim();
+    if (!segText || !Array.isArray(support?.groundingChunkIndices)) continue;
+    for (const idx of support.groundingChunkIndices) {
+      const list = chunkSnippets.get(idx) || [];
+      list.push(segText);
+      chunkSnippets.set(idx, list);
+    }
+  }
+
   const resolvedResults = await Promise.allSettled(
-    groundingChunks.map(async (chunk) => {
+    groundingChunks.map(async (chunk, chunkIdx) => {
       const rawUri = chunk?.web?.uri || '';
       const rawTitle = String(chunk?.web?.title || '').trim();
       if (!rawUri) return null;
@@ -413,16 +454,29 @@ async function fetchVerifiedUrlsFromGoogleGrounding(
       const normalized = normalizeRedditUrl(resolved);
       if (!normalized) return null;
 
-      const cleanTitle = rawTitle
+      const cleanedWebTitle = rawTitle
         .replace(/\s*:\s*r\/[A-Za-z0-9_]+\s*$/i, '')
         .replace(/\s*-\s*Reddit\s*$/i, '')
         .trim();
 
+      const isGenericDomainTitle =
+        !cleanedWebTitle ||
+        /^reddit(\.com)?$/i.test(cleanedWebTitle) ||
+        /^www\.reddit\.com$/i.test(cleanedWebTitle);
+
+      const finalTitle =
+        (!isGenericDomainTitle ? cleanedWebTitle : '') ||
+        normalized.slugTitle ||
+        `Reddit discussion in r/${normalized.subreddit}`;
+
+      const groundedText = (chunkSnippets.get(chunkIdx) || []).join(' ').trim();
+      const snippet = (groundedText || finalTitle).slice(0, 600);
+
       return {
-        title: cleanTitle || `Reddit discussion in r/${normalized.subreddit}`,
+        title: finalTitle,
         subreddit: normalized.subreddit,
         url: normalized.url,
-        snippet: cleanTitle || `Post in r/${normalized.subreddit}`,
+        snippet,
         source: 'google_grounding' as const,
       };
     })
